@@ -23,6 +23,8 @@ The app is built in 12 steps using **AI-assisted development** and **test-driven
 5. Software Engineer either:
    - **approve**: Claude stages the step's files and commits with the agreed message, or
    - **request changes**: Claude makes them and reports again (back to 3).
+
+   Approval covers only what Software Engineer has seen. Any change made after the review, including documentation, goes back for review and approval before the commit.
 6. Claude never starts the next step until the current one is committed.
 
 Commit messages use the imperative mood (`Add Open-Meteo API clients`). A short body says what the step adds. Messages have no `Co-Authored-By` trailer.
@@ -100,7 +102,7 @@ In each TDD step below, **Tests first** lists the behaviors to drive out in red 
   - `WmoCodeMapper`: every WMO code group maps to its condition and description; an unknown code → `Unknown`.
   - `UnitConverter`: 0 °C → 32 °F, 100 °C → 212 °F, −40 → −40, km/h → mph, Metric returns the value unchanged.
 - **Implement:**
-  - `Models/`: `Location`, `CurrentWeather`, `DailyForecast`, `WeatherReport` (always metric), `WeatherCondition`, `Units`, `AppSettings` (§5.3). These are plain records with no behavior, so they're added as the tests need them.
+  - `Models/`: the `WeatherCondition` and `Units` enums these tests use. The other models (§5.3) are added in the step whose tests first need them: `Location`, `CurrentWeather`, `DailyForecast` and `WeatherReport` in step 3, `AppSettings` in step 5.
   - `WmoCodeMapper` (§5.4) and `UnitConverter` (D6).
 
 **Check:** red and green runs reported; all tests pass.
@@ -115,6 +117,7 @@ In each TDD step below, **Tests first** lists the behaviors to drive out in red 
   - the forecast maps to a `WeatherReport`, with the `daily` arrays zipped into 7 `DailyForecast`s
   - `HttpRequestException`, timeouts and malformed JSON each → `WeatherServiceException` with a friendly message
 - **Implement:**
+  - models `Location`, `CurrentWeather`, `DailyForecast` and `WeatherReport` (always metric) (§5.3)
   - interfaces `IGeocodingService` and `IWeatherService`, plus `WeatherServiceException` (§5.4, §4.7)
   - `OpenMeteo/`: DTOs, `OpenMeteoGeocodingClient`, `OpenMeteoWeatherClient` and the mapping (§5.1, §5.2)
 
@@ -128,7 +131,7 @@ In each TDD step below, **Tests first** lists the behaviors to drive out in red 
   - 503 then 200 → succeeds
   - 400 → not retried
   - 503 every time → gives up after 3 retries with `WeatherServiceException`
-  - cancelling during a retry → stops at once
+  - canceling during a retry → stops at once
 - **Implement:** the `AddOpenMeteoClients()` DI extension, with `AddStandardResilienceHandler()` configured as in §5.5 (3 retries, exponential backoff with jitter, 10 s per attempt, 30 s total, 4xx not retried), and options that tests can override.
 
 **Check:** red and green runs reported; all tests pass and finish quickly (no real delays).
@@ -137,7 +140,7 @@ In each TDD step below, **Tests first** lists the behaviors to drive out in red 
 ### Step 5: Settings persistence
 
 - **Tests first** (in a temp directory): save then load round-trips; missing file → defaults; corrupt file → defaults; a failed write leaves the existing file intact.
-- **Implement:** `ISettingsService` and `JsonSettingsService` (§6), with an injectable path and an atomic write through a temp file.
+- **Implement:** the `AppSettings` model (§5.3), `ISettingsService` and `JsonSettingsService` (§6), with an injectable path and an atomic write through a temp file.
 
 **Check:** red and green runs reported; all tests pass.
 **Commit:** `Add JSON settings persistence`

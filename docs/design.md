@@ -119,7 +119,7 @@ simple-wpf-mvvm-weather/
 | ViewModel                    | Responsibility                                                                                                                                                                                                   |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `MainViewModel`              | Root of the window. Owns the selected location, units, `State`, `ErrorMessage` and last-updated time. Commands: `Refresh`, `Retry`, `Cancel`, `ToggleUnits`. Loads settings at startup and saves them on change. |
-| `SearchViewModel`            | `SearchText`, `SearchCommand` (async, cancellable), `Results`, `SelectedResult`. Notifies `MainViewModel` when a location is picked.                                                                             |
+| `SearchViewModel`            | `SearchText`, `SearchCommand` (async, cancelable), `Results`, `SelectedResult`. Notifies `MainViewModel` when a location is picked.                                                                             |
 | `CurrentConditionsViewModel` | Formatted current weather for display, in the selected units.                                                                                                                                                    |
 | `DayForecastViewModel`       | One per forecast day: day name, high/low (in the selected units), rain %, condition.                                                                                                                             |
 
@@ -141,7 +141,7 @@ simple-wpf-mvvm-weather/
 ```
 
 - While `Loading`, the previous report (if any) stays visible but dimmed.
-- **Cancel** returns to the previous data, or to Empty if there is none. A short status note says "Request cancelled".
+- **Cancel** returns to the previous data, or to Empty if there is none. A short status note says "Request canceled".
 - **Retry** (the manual button in the Error state) is separate from the automatic retry policy (§5.5). It is only shown after automatic retries have failed.
 
 ### 4.6 Async and cancellation
@@ -158,7 +158,7 @@ Telling cancellation apart from failure:
 
 | Exception                                             | Meaning                                       | Handling                                                   |
 | ----------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------- |
-| `OperationCanceledException` with our token cancelled | User cancel or superseded load                | User cancel → revert state as in §4.5; superseded → ignore |
+| `OperationCanceledException` with our token canceled | User cancel or superseded load                | User cancel → revert state as in §4.5; superseded → ignore |
 | `WeatherServiceException`                             | Real failure, including timeout after retries | Error state + message                                      |
 
 ViewModel awaits resume on the UI thread (no `ConfigureAwait(false)`). Service code uses `ConfigureAwait(false)`.
@@ -232,7 +232,7 @@ interface IWeatherService   { Task<WeatherReport> GetReportAsync(Location locati
 interface ISettingsService  { AppSettings Load(); Task SaveAsync(AppSettings settings, CancellationToken ct); }
 ```
 
-WMO weather codes (0 clear, 1–3 cloudy, 45/48 fog, 51–67 drizzle/rain, 71–77 snow, 80–82 showers, 95–99 thunderstorm) map to a `WeatherCondition` enum plus a description in Core. The WPF layer maps the condition (and `IsDay`) to an icon.
+WMO weather codes (0 clear, 1–2 partly cloudy, 3 cloudy, 45/48 fog, 51–67 drizzle/rain, 71–77 and 85/86 snow, 80–82 showers, 95–99 thunderstorm) map to a `WeatherCondition` enum plus a description in Core (`WmoCodeMapper`). Any other code maps to `Unknown`. The WPF layer maps the condition (and `IsDay`) to an icon.
 
 ### 5.5 HTTP and retry policy
 
@@ -315,7 +315,7 @@ Implemented with a `ContentControl` and `DataTrigger`s on `State`, with no third
 | `MainViewModel`   | NSubstitute fakes                                                   | Load → Loading → Loaded; failure → Error; Retry reloads; **Cancel** reverts to previous data or Empty; a new selection cancels the previous load; unit toggle updates the display and saves settings **without calling the service**; a toggle during a load doesn't cancel it; startup restores the saved location |
 | `SearchViewModel` | NSubstitute fakes                                                   | Empty text disables Search; results populate; **search cancel** works; selection raises the event                                                                                                                             |
 | API clients       | Fake `HttpMessageHandler` + saved JSON responses                    | Forecast parsing and daily zip; geocoding with no `results`; errors wrapped in `WeatherServiceException`                                                                                                                      |
-| **Retry policy**  | `AddOpenMeteoClients()` with a fake primary handler and zero delays | 503 then 200 succeeds; 400 is not retried; gives up after 3 retries; cancelling stops retrying                                                                                                                                |
+| **Retry policy**  | `AddOpenMeteoClients()` with a fake primary handler and zero delays | 503 then 200 succeeds; 400 is not retried; gives up after 3 retries; canceling stops retrying                                                                                                                                |
 | WMO mapping       | Plain tests                                                         | Every code group; unknown code → `Unknown`                                                                                                                                                                                    |
 | Unit conversion   | Plain tests                                                         | 0 °C → 32 °F, 100 °C → 212 °F, −40 → −40; km/h → mph; Metric returns the value unchanged                                                                                                                                      |
 | Settings          | Temp directory                                                      | Round-trip; missing file → defaults; corrupt file → defaults                                                                                                                                                                  |
