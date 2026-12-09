@@ -17,6 +17,7 @@ The app is built in 12 steps using **AI-assisted development** and **test-driven
    - the **green** run: the full test results after the implementation
    - any refactoring done after green
    - anything that differs from this plan, and why
+   - the documentation updates: any difference from the plan or design is corrected in `docs/` in the same commit, so the docs always match the code
    - the proposed commit message
 4. Software Engineer reviews the working tree, for example with `git status`, `git diff`, VS Code's Source Control view, or by running the app.
 5. Software Engineer either:
@@ -59,9 +60,10 @@ These are implementation details the design doesn't cover. Approving the plan ap
 | #   | Choice                                                                         | Reason                                                                                |
 | --- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
 | P1  | `global.json` pins SDK 10.0.x (`rollForward: latestFeature`)                   | The build uses .NET 10 even though SDK 9 is also installed, and CI matches.           |
+| P1a | `global.json` selects **Microsoft Testing Platform** as the `dotnet test` runner | xUnit v3 4.x requires it: the .NET 10 SDK no longer runs it through VSTest. As a result the VSTest packages (`Microsoft.NET.Test.Sdk`, `xunit.runner.visualstudio`) aren't used. |
 | P2  | **Central package management** (`Directory.Packages.props`)                    | All NuGet versions live in one file. This is the norm for modern multi-project repos. |
 | P3  | **xUnit v3** (`xunit.v3`)                                                      | The current xUnit line, with first-class .NET 10 support.                             |
-| P4  | Package versions: latest stable at the time of step 1                          | They are written in `Directory.Packages.props`, so you see them in the step 1 review. |
+| P4  | Package versions: latest stable at the time of step 1, except Microsoft.Extensions.* stays on the latest **10.x** | 10.x matches the .NET 10 LTS runtime; 11.x goes with .NET 11. Versions are in `Directory.Packages.props`. |
 | P5  | `TimeProvider` is injected into `MainViewModel`                                | The "Updated 12:45 PM" time can be tested without depending on the real clock.        |
 | P6  | JSON test fixtures are captured from the live API with a fixed query (Seattle) | Real responses, as §8.1 asks. The request carries no personal data.                   |
 
@@ -86,10 +88,10 @@ In each TDD step below, **Tests first** lists the behaviors to drive out in red 
   - `src/WeatherApp`: `net10.0-windows` WPF app that references Core, showing an empty `MainWindow`
   - `tests/WeatherApp.Core.Tests`: `net10.0` xUnit v3 project that references Core
 - `Directory.Build.props`: `Nullable`, `TreatWarningsAsErrors`, `LangVersion`, `ImplicitUsings`.
-- `Directory.Packages.props` with every package the later steps need, so all the versions can be reviewed at once: CommunityToolkit.Mvvm, Microsoft.Extensions.Hosting, Microsoft.Extensions.Http.Resilience, xunit.v3, xunit.runner.visualstudio, Microsoft.NET.Test.Sdk, NSubstitute.
-- `global.json` (P1).
+- `Directory.Packages.props` with every package the later steps need, so all the versions can be reviewed at once: CommunityToolkit.Mvvm, Microsoft.Extensions.Hosting, Microsoft.Extensions.Http.Resilience, xunit.v3, NSubstitute (P4).
+- `global.json` (P1, P1a).
 
-**Check:** build succeeds with no warnings; the app opens an empty window; `dotnet test` runs (no tests yet).
+**Check:** build succeeds with no warnings; the app opens an empty window; `dotnet test` runs and reports "Zero tests ran" (exit code 8), since tests start in step 2.
 **Commit:** `Scaffold solution with Core, WPF app and test projects`
 
 ### Step 2: Domain models, weather codes and unit conversion

@@ -71,14 +71,16 @@ Maps, radar, alerts, localization, installer/MSIX packaging, and any server-side
 | DI / hosting | Microsoft.Extensions.Hosting                                                                     |
 | HTTP         | `IHttpClientFactory` typed clients, `System.Net.Http.Json`, Microsoft.Extensions.Http.Resilience |
 | JSON         | System.Text.Json                                                                                 |
-| Tests        | xUnit, NSubstitute                                                                               |
+| Tests        | xUnit v3 on Microsoft Testing Platform, NSubstitute                                              |
 
 ### 4.2 Solution layout
 
 ```
 simple-wpf-mvvm-weather/
 ├─ WeatherApp.slnx
-├─ Directory.Build.props        Nullable, TreatWarningsAsErrors, LangVersion
+├─ Directory.Build.props        Nullable, ImplicitUsings, TreatWarningsAsErrors, LangVersion
+├─ Directory.Packages.props     Central NuGet package versions
+├─ global.json                  .NET 10 SDK pin; selects Microsoft Testing Platform for dotnet test
 ├─ src/
 │  ├─ WeatherApp.Core/          net10.0 (no WPF reference)
 │  │  ├─ Models/                 Location, CurrentWeather, DailyForecast, WeatherReport, WeatherCondition, Units, UnitConverter, AppSettings
