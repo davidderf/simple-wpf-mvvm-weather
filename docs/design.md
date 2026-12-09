@@ -1,0 +1,338 @@
+# simple-wpf-mvvm-weather: Design
+
+**Status:** Approved. Implementation follows [implementation-plan.md](implementation-plan.md).
+
+A small WPF desktop app that shows current conditions and a 7-day forecast for any city. It exists to demonstrate clean WPF + MVVM on modern .NET and will be published on GitHub as `simple-wpf-mvvm-weather`.
+
+---
+
+## 1. Goals
+
+A portfolio-quality sample that a reviewer can clone, build and run in under a minute, and that shows:
+
+- MVVM done properly: ViewModels with no WPF references, no logic in code-behind
+- Async loading with loading, error and empty states, plus user-controlled cancellation
+- Dependency injection with the .NET Generic Host
+- A typed, resilient HTTP client (automatic retries) against a real public API
+- Settings that persist between runs
+- Unit-tested ViewModels and services
+- CI on GitHub Actions
+
+It should stay **small**: something a reader can understand in about 15 minutes.
+
+## 2. Scope
+
+### MVP features
+
+1. **City search**: type a city name, press Enter or Search, and pick from the matches (name, region, country).
+2. **Current conditions**: temperature, feels-like, description and icon, humidity, wind speed.
+3. **7-day forecast**: one card per day with day name, icon, high/low and chance of rain.
+4. **Unit toggle**: °C / °F (with km/h / mph to match).
+5. **Refresh**: reload the selected location.
+6. **Clear UI states**: empty, loading, loaded and error, with a Retry button in the error state.
+7. **Cancel button**: the user can cancel a search or forecast load that is taking too long. A new selection also cancels a load that is still running.
+8. **Automatic retries**: transient HTTP failures are retried with exponential backoff before an error is shown.
+9. **Settings persistence**: the last location and unit choice are saved to `%LocalAppData%\WeatherApp\settings.json`. At startup they are restored and the forecast loads automatically.
+
+### Stretch (not in v1)
+
+- Hourly temperature chart for the next 24 hours
+- Favorite locations
+- Search-as-you-type with debounce
+
+### Out of scope
+
+Maps, radar, alerts, localization, installer/MSIX packaging, and any server-side component.
+
+## 3. Key decisions
+
+| #   | Decision                                                              | Rationale                                                                                                                                   |
+| --- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | **Open-Meteo** as weather and geocoding provider                      | Free and needs no API key, so the repo clones and runs with no sign-up and no secrets to manage.                                            |
+| D2  | **.NET 10** (LTS)                                                     | Current LTS; its WPF Fluent theme is fully supported.                                                                                       |
+| D3  | **CommunityToolkit.Mvvm**                                             | Industry standard. Source generators (`[ObservableProperty]`, `[RelayCommand]`) remove `INotifyPropertyChanged` and command boilerplate.    |
+| D4  | **ViewModels in a non-WPF `Core` project** (`net10.0`)                | The compiler stops ViewModels from referencing WPF, and the tests need no WPF.                                                              |
+| D5  | **Single window, no navigation framework**                            | Keeps the sample small; Prism-style navigation would be overkill.                                                                           |
+| D6  | **Units converted locally**; data is always fetched in metric         | Switching °C/°F is instant and makes no network request, so it works offline and during a load. A small rounding drift is acceptable.       |
+| D7  | **Microsoft.Extensions.Http.Resilience** standard handler for retries | The supported, Polly-based way to add retry, timeout and circuit breaker to `IHttpClientFactory` clients, with no hand-written retry loops. |
+| D8  | **Built-in WPF Fluent theme**, `ThemeMode="System"`                   | Modern Windows 11 look and automatic light/dark mode with almost no XAML.                                                                   |
+| D9  | **Settings saved to a JSON file** in `%LocalAppData%`                 | Simple, visible and testable; no registry and no extra dependency.                                                                          |
+| D10 | **xUnit + NSubstitute** for tests                                     | Common, simple and well documented.                                                                                                         |
+| D11 | **MIT license**                                                       | Standard for samples.                                                                                                                       |
+
+## 4. Architecture
+
+### 4.1 Tech stack
+
+| Concern      | Choice                                                                                           |
+| ------------ | ------------------------------------------------------------------------------------------------ |
+| Runtime / UI | .NET 10, WPF (`net10.0-windows`)                                                                 |
+| MVVM         | CommunityToolkit.Mvvm                                                                            |
+| DI / hosting | Microsoft.Extensions.Hosting                                                                     |
+| HTTP         | `IHttpClientFactory` typed clients, `System.Net.Http.Json`, Microsoft.Extensions.Http.Resilience |
+| JSON         | System.Text.Json                                                                                 |
+| Tests        | xUnit, NSubstitute                                                                               |
+
+### 4.2 Solution layout
+
+```
+simple-wpf-mvvm-weather/
+├─ WeatherApp.slnx
+├─ Directory.Build.props        Nullable, TreatWarningsAsErrors, LangVersion
+├─ src/
+│  ├─ WeatherApp.Core/          net10.0 (no WPF reference)
+│  │  ├─ Models/                 Location, CurrentWeather, DailyForecast, WeatherReport, WeatherCondition, Units, UnitConverter, AppSettings
+│  │  ├─ Services/               IWeatherService, IGeocodingService, ISettingsService, WeatherServiceException
+│  │  ├─ OpenMeteo/              API clients, DTOs, mapping, WMO code mapper, AddOpenMeteoClients() DI extension
+│  │  ├─ Settings/               JsonSettingsService
+│  │  └─ ViewModels/             MainViewModel, SearchViewModel, CurrentConditionsViewModel, DayForecastViewModel
+│  └─ WeatherApp/               net10.0-windows (WPF executable)
+│     ├─ App.xaml(.cs)           Host setup, DI, startup/shutdown
+│     ├─ Views/                  MainWindow, SearchView, WeatherView
+│     ├─ Converters/             condition → glyph, bool/null → Visibility
+│     └─ Resources/              Styles, spacing, icon font
+├─ tests/
+│  └─ WeatherApp.Core.Tests/    net10.0
+├─ docs/
+└─ .github/workflows/build.yml
+```
+
+### 4.3 Layers
+
+```
+ WPF Views (XAML) ──binds to──▶ ViewModels ──calls──▶ Service interfaces
+        │                                                   ▲
+        └── App.xaml.cs wires everything with DI ───────────┤
+                                                            │
+                         Open-Meteo clients (+ resilience), JSON settings store
+```
+
+- **Views** contain only XAML and `InitializeComponent()`.
+- **ViewModels** expose state as bindable properties and actions as commands. They depend only on interfaces.
+- **Services** wrap HTTP and file I/O and return domain models, never DTOs.
+- **Models** are immutable `record` types.
+
+### 4.4 ViewModels
+
+| ViewModel                    | Responsibility                                                                                                                                                                                                   |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MainViewModel`              | Root of the window. Owns the selected location, units, `State`, `ErrorMessage` and last-updated time. Commands: `Refresh`, `Retry`, `Cancel`, `ToggleUnits`. Loads settings at startup and saves them on change. |
+| `SearchViewModel`            | `SearchText`, `SearchCommand` (async, cancellable), `Results`, `SelectedResult`. Notifies `MainViewModel` when a location is picked.                                                                             |
+| `CurrentConditionsViewModel` | Formatted current weather for display, in the selected units.                                                                                                                                                    |
+| `DayForecastViewModel`       | One per forecast day: day name, high/low (in the selected units), rain %, condition.                                                                                                                             |
+
+**Unit toggle:** `MainViewModel` keeps the last `WeatherReport` (always metric). `ToggleUnits` rebuilds the display ViewModels from that report using `UnitConverter` and saves the settings. It makes no network request. If a load is in progress, the toggle does not cancel it; the new report is shown in the newly selected units when it arrives.
+
+`SearchViewModel` tells `MainViewModel` about a selection through a plain .NET event, which is simple and easy to read. The toolkit's `IMessenger` is unnecessary at this size.
+
+### 4.5 View state
+
+`MainViewModel.State` is an enum that drives the right-hand panel:
+
+```
+           select location / refresh / startup with saved location
+  Empty ───────────────────────────────▶ Loading ──success──▶ Loaded
+    ▲                                    │   │                  │
+    │      cancel (no previous data)     │   └──failure──▶ Error ──Retry──▶ Loading
+    └────────────────────────────────────┘
+           cancel (previous data exists) ──▶ Loaded (previous data kept)
+```
+
+- While `Loading`, the previous report (if any) stays visible but dimmed.
+- **Cancel** returns to the previous data, or to Empty if there is none. A short status note says "Request cancelled".
+- **Retry** (the manual button in the Error state) is separate from the automatic retry policy (§5.5). It is only shown after automatic retries have failed.
+
+### 4.6 Async and cancellation
+
+Two techniques are used, each where it fits, so the sample shows both:
+
+- **Forecast load:** `MainViewModel` owns a `CancellationTokenSource` for the current load.
+  - Starting a new load (new selection or refresh) cancels the previous one first. Toggling units does not start a load.
+  - `CancelCommand` cancels it. Its `CanExecute` is true only while loading.
+  - The token flows through the service into `HttpClient` and the resilience pipeline, so a cancel also stops any pending retry delay immediately.
+- **Search:** `[RelayCommand(IncludeCancelCommand = true)]` generates `SearchCancelCommand`. While a search runs, the Search button becomes a Cancel button.
+
+Telling cancellation apart from failure:
+
+| Exception                                             | Meaning                                       | Handling                                                   |
+| ----------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------- |
+| `OperationCanceledException` with our token cancelled | User cancel or superseded load                | User cancel → revert state as in §4.5; superseded → ignore |
+| `WeatherServiceException`                             | Real failure, including timeout after retries | Error state + message                                      |
+
+ViewModel awaits resume on the UI thread (no `ConfigureAwait(false)`). Service code uses `ConfigureAwait(false)`.
+
+### 4.7 Error handling
+
+Services catch `HttpRequestException`, timeouts (`TimeoutRejectedException`, `BrokenCircuitException`) and `JsonException` and rethrow them as `WeatherServiceException` with a user-friendly message, for example "Couldn't reach the weather service. Check your connection and try again."
+
+### 4.8 Startup and DI
+
+`App.xaml` has no `StartupUri` and sets `ThemeMode="System"`. `App.OnStartup`:
+
+1. Builds a Generic Host and registers:
+   - `services.AddOpenMeteoClients()`: typed clients plus the resilience handler, defined in Core so the tests can reuse it
+   - `ISettingsService` → `JsonSettingsService` (singleton)
+   - ViewModels and `MainWindow` (singletons)
+2. Shows `MainWindow` with `DataContext = MainViewModel`.
+3. Calls `MainViewModel.InitializeAsync()`, which restores settings and loads the saved location if there is one.
+
+`OnExit` stops and disposes the host.
+
+## 5. Weather API (Open-Meteo)
+
+Data is licensed CC BY 4.0. The app footer and the README show "Weather data by Open-Meteo.com".
+
+### 5.1 Geocoding
+
+```
+GET https://geocoding-api.open-meteo.com/v1/search?name={query}&count=10&language=en&format=json
+```
+
+Fields used from `results[]`: `name`, `latitude`, `longitude`, `country`, `admin1`. If nothing matches, the `results` property is missing, so the code treats it as an empty list.
+
+### 5.2 Forecast
+
+```
+GET https://api.open-meteo.com/v1/forecast
+    ?latitude={lat}&longitude={lon}
+    &current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day
+    &daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max
+    &timezone=auto&forecast_days=7
+```
+
+No unit parameters are sent, so the API returns its defaults: °C and km/h. Conversion to °F and mph happens locally (D6).
+
+The `daily` block comes back as parallel arrays. The mapper zips them into a list of `DailyForecast` records.
+
+### 5.3 Domain models (draft)
+
+```
+record Location(string Name, string? Region, string Country, double Latitude, double Longitude)
+record CurrentWeather(double Temperature, double FeelsLike, int Humidity, double WindSpeed,
+                      WeatherCondition Condition, bool IsDay, DateTimeOffset ObservedAt)
+record DailyForecast(DateOnly Date, double High, double Low, int? PrecipitationChance,
+                     WeatherCondition Condition)
+record WeatherReport(Location Location, CurrentWeather Current,
+                     IReadOnlyList<DailyForecast> Daily)          // always metric: °C, km/h
+record AppSettings(Location? LastLocation, Units Units)
+enum   Units { Metric, Imperial }
+static class UnitConverter                                         // pure functions, display only
+{ double Temperature(double celsius, Units u); double WindSpeed(double kmh, Units u); }
+```
+
+Models always hold metric values. Conversion happens only when building the display ViewModels, from the unrounded API value, and rounding happens last, so the error stays below one displayed unit.
+
+### 5.4 Service interfaces (draft)
+
+```
+interface IGeocodingService { Task<IReadOnlyList<Location>> SearchAsync(string query, CancellationToken ct); }
+interface IWeatherService   { Task<WeatherReport> GetReportAsync(Location location, CancellationToken ct); }
+interface ISettingsService  { AppSettings Load(); Task SaveAsync(AppSettings settings, CancellationToken ct); }
+```
+
+WMO weather codes (0 clear, 1–3 cloudy, 45/48 fog, 51–67 drizzle/rain, 71–77 snow, 80–82 showers, 95–99 thunderstorm) map to a `WeatherCondition` enum plus a description in Core. The WPF layer maps the condition (and `IsDay`) to an icon.
+
+### 5.5 HTTP and retry policy
+
+Both typed clients use `AddStandardResilienceHandler()`, configured as follows:
+
+| Setting             | Value                                                       | Notes                                                                  |
+| ------------------- | ----------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Retry attempts      | 3                                                           | Exponential backoff with jitter, starting at 1 s; honors `Retry-After` |
+| Retried on          | HTTP 408, 429, 5xx, `HttpRequestException`, attempt timeout | 4xx client errors (e.g. 400) are **not** retried                       |
+| Per-attempt timeout | 10 s                                                        |                                                                        |
+| Total timeout       | 30 s                                                        | The user can cancel sooner with the Cancel button                      |
+| Circuit breaker     | Library defaults                                            | Stops hammering the API if it is down                                  |
+
+A `User-Agent` header names the app only. The options can be overridden, so the tests can set retry delays to zero.
+
+## 6. Settings persistence
+
+- `JsonSettingsService` reads and writes `AppSettings` at `%LocalAppData%\WeatherApp\settings.json`. The path is injectable for tests.
+- A missing or corrupt file falls back to defaults: no location, metric units. A corrupt file never crashes the app.
+- Writes go to a temp file that then replaces the original, so a crash mid-write cannot corrupt the settings.
+- Settings are saved when a location is selected or the units change.
+
+## 7. UI
+
+### 7.1 Layout (single window, about 900 × 600 px, resizable)
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│  Weather                                         [°C | °F]  [⟳]    │
+├─────────────────────┬───────────────────────────────────────────────┤
+│ [ Search city… ][🔍] │  Seattle, Washington, United States         │
+│                     │     ☁  12°C        Feels like 10°            │
+│  Seattle            │        Overcast    Humidity 81%  Wind 14 km/h │
+│  Washington, US     │                                               │
+│ ──────────────────  │  ┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐   │
+│  Seattle            │  │Tdy ││Thu ││Fri ││Sat ││Sun ││Mon ││Tue │   │
+│  Pennsylvania, US   │  │ 🌧 ││ ☁  ││ ☀ ││    ││    ││    ││    │   │
+│                     │  │13/8││11/7││14/6││    ││    ││    ││    │   │
+│                     │  │80% ││40% ││ 5% ││    ││    ││    ││    │   │
+│                     │  └────┘└────┘└────┘└────┘└────┘└────┘└────┘   │
+├─────────────────────┴───────────────────────────────────────────────┤
+│  Weather data by Open-Meteo.com                    Updated 12:45 PM │
+└─────────────────────────────────────────────────────────────────────┘
+
+Loading (overlays the right panel, previous data dimmed beneath):
+        ◌  Loading weather for Seattle…      [ Cancel ]
+```
+
+### 7.2 Right-panel states
+
+| State   | Shows                                                              |
+| ------- | ------------------------------------------------------------------ |
+| Empty   | "Search for a city to see the weather"                             |
+| Loading | Progress ring + **Cancel** button; previous data dimmed if present |
+| Loaded  | Current conditions + forecast cards                                |
+| Error   | Message + **Retry** button                                         |
+
+Implemented with a `ContentControl` and `DataTrigger`s on `State`, with no third-party libraries.
+
+### 7.3 Styling
+
+- WPF Fluent theme, following the Windows light/dark setting.
+- Weather icons are glyphs from `Segoe Fluent Icons` (falling back to `Segoe MDL2 Assets`), chosen by a converter. No image files.
+- Shared sizes and styles live in `Resources/` dictionaries. Views contain no hard-coded colors.
+
+### 7.4 WPF practices demonstrated
+
+- Commands for every action, including Enter-to-search through a `KeyBinding`; code-behind holds only `InitializeComponent()`
+- `StringFormat` for temperatures and percentages; value converters
+- `DataTemplate`s for forecast cards and search results
+- `d:DataContext` design-time data so views render in the XAML designer
+- Accessibility: `AutomationProperties.Name` on icon-only buttons and icons; full keyboard navigation
+
+## 8. Testing and CI
+
+### 8.1 Unit tests (`tests/WeatherApp.Core.Tests`, no WPF, no network)
+
+| Area              | Approach                                                            | Key cases                                                                                                                                                                                                                     |
+| ----------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MainViewModel`   | NSubstitute fakes                                                   | Load → Loading → Loaded; failure → Error; Retry reloads; **Cancel** reverts to previous data or Empty; a new selection cancels the previous load; unit toggle updates the display and saves settings **without calling the service**; a toggle during a load doesn't cancel it; startup restores the saved location |
+| `SearchViewModel` | NSubstitute fakes                                                   | Empty text disables Search; results populate; **search cancel** works; selection raises the event                                                                                                                             |
+| API clients       | Fake `HttpMessageHandler` + saved JSON responses                    | Forecast parsing and daily zip; geocoding with no `results`; errors wrapped in `WeatherServiceException`                                                                                                                      |
+| **Retry policy**  | `AddOpenMeteoClients()` with a fake primary handler and zero delays | 503 then 200 succeeds; 400 is not retried; gives up after 3 retries; cancelling stops retrying                                                                                                                                |
+| WMO mapping       | Plain tests                                                         | Every code group; unknown code → `Unknown`                                                                                                                                                                                    |
+| Unit conversion   | Plain tests                                                         | 0 °C → 32 °F, 100 °C → 212 °F, −40 → −40; km/h → mph; Metric returns the value unchanged                                                                                                                                      |
+| Settings          | Temp directory                                                      | Round-trip; missing file → defaults; corrupt file → defaults                                                                                                                                                                  |
+
+The JSON fixtures are real Open-Meteo responses, captured once and saved in the test project.
+
+There are no UI automation tests. The ViewModel tests cover the behavior, and UI tests would add cost and fragility.
+
+### 8.2 CI
+
+`.github/workflows/build.yml` runs on pushes and pull requests to `main`, on `windows-latest`: setup .NET 10 → restore → build (Release) → test. The README shows a build badge.
+
+### 8.3 Repo extras
+
+Root `README.md` (screenshot, features, how to run, architecture summary linking to this doc, Open-Meteo credit), `.gitignore`, `.editorconfig`, `Directory.Build.props`, MIT `LICENSE`.
+
+## 9. Development process
+
+1. Approve this design.
+2. Write a step-by-step implementation plan in `docs/implementation-plan.md` and approve it.
+3. Implement one step at a time, with **one commit per step** on a single branch (no separate PRs). Claude pauses before each commit for review.
+4. All Core code is written with **test-driven development** (red → green → refactor). The plan sets out the rules and the steps where TDD doesn't apply.

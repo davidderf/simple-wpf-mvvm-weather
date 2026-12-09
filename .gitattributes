@@ -1,0 +1,12 @@
+# Normalize line endings in the repository; check out with the platform's native endings.
+* text=auto
+
+*.sln     text eol=crlf
+*.slnx    text eol=crlf
+*.csproj  text eol=crlf
+*.props   text eol=crlf
+*.xaml    text eol=crlf
+*.cs      text eol=crlf
+
+*.png     binary
+*.ico     binary
