@@ -13,6 +13,12 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="System.Diagnostics" />
+  </ItemGroup>
+
+  <!-- Real Open-Meteo responses captured once (implementation plan P6). -->
+  <ItemGroup>
+    <None Include="Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

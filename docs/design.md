@@ -165,7 +165,15 @@ ViewModel awaits resume on the UI thread (no `ConfigureAwait(false)`). Service c
 
 ### 4.7 Error handling
 
-Services catch `HttpRequestException`, timeouts (`TimeoutRejectedException`, `BrokenCircuitException`) and `JsonException` and rethrow them as `WeatherServiceException` with a user-friendly message, for example "Couldn't reach the weather service. Check your connection and try again."
+The Open-Meteo clients turn every failure into a `WeatherServiceException` whose message is written for the user. The original exception is kept as `InnerException`.
+
+| Failure | Message |
+| ------- | ------- |
+| Network error or HTTP error status (`HttpRequestException`) | "Couldn't reach the weather service. Check your connection and try again." |
+| Timeout (`HttpClient` timeout; from step 4 also the resilience pipeline's `TimeoutRejectedException`) | "The weather service took too long to respond. Try again." |
+| Unreadable response: malformed JSON, missing required fields, daily arrays of different lengths | "The weather service sent data the app couldn't read. Try again later." |
+
+Cancellation through the caller's token is **not** wrapped. It stays an `OperationCanceledException`, so the ViewModels can tell a cancel from a failure (§4.6).
 
 ### 4.8 Startup and DI
 
@@ -190,7 +198,7 @@ Data is licensed CC BY 4.0. The app footer and the README show "Weather data by 
 GET https://geocoding-api.open-meteo.com/v1/search?name={query}&count=10&language=en&format=json
 ```
 
-Fields used from `results[]`: `name`, `latitude`, `longitude`, `country`, `admin1`. If nothing matches, the `results` property is missing, so the code treats it as an empty list.
+Fields used from `results[]`: `name`, `latitude`, `longitude`, `country`, `admin1`. If nothing matches, the `results` property is missing, so the code treats it as an empty list. `admin1` and `country` can also be missing (for example, places in Antarctica), so `Region` and `Country` are nullable. The query is trimmed, and a blank query returns an empty list without calling the API.
 
 ### 5.2 Forecast
 
@@ -209,9 +217,9 @@ The `daily` block comes back as parallel arrays. The mapper zips them into a lis
 ### 5.3 Domain models (draft)
 
 ```
-record Location(string Name, string? Region, string Country, double Latitude, double Longitude)
+record Location(string Name, string? Region, string? Country, double Latitude, double Longitude)
 record CurrentWeather(double Temperature, double FeelsLike, int Humidity, double WindSpeed,
-                      WeatherCondition Condition, bool IsDay, DateTimeOffset ObservedAt)
+                      WeatherCondition Condition, string Description, bool IsDay, DateTimeOffset ObservedAt)
 record DailyForecast(DateOnly Date, double High, double Low, int? PrecipitationChance,
                      WeatherCondition Condition)
 record WeatherReport(Location Location, CurrentWeather Current,
@@ -314,7 +322,7 @@ Implemented with a `ContentControl` and `DataTrigger`s on `State`, with no third
 | ----------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `MainViewModel`   | NSubstitute fakes                                                   | Load → Loading → Loaded; failure → Error; Retry reloads; **Cancel** reverts to previous data or Empty; a new selection cancels the previous load; unit toggle updates the display and saves settings **without calling the service**; a toggle during a load doesn't cancel it; startup restores the saved location |
 | `SearchViewModel` | NSubstitute fakes                                                   | Empty text disables Search; results populate; **search cancel** works; selection raises the event                                                                                                                             |
-| API clients       | Fake `HttpMessageHandler` + saved JSON responses                    | Forecast parsing and daily zip; geocoding with no `results`; errors wrapped in `WeatherServiceException`                                                                                                                      |
+| API clients       | Fake `HttpMessageHandler` + saved JSON responses                    | Request URLs (no unit parameters; coordinates the same in every culture); forecast parsing and daily zip; geocoding with no `results`; errors wrapped in `WeatherServiceException`; caller cancellation not wrapped           |
 | **Retry policy**  | `AddOpenMeteoClients()` with a fake primary handler and zero delays | 503 then 200 succeeds; 400 is not retried; gives up after 3 retries; canceling stops retrying                                                                                                                                |
 | WMO mapping       | Plain tests                                                         | Every code group; unknown code → `Unknown`                                                                                                                                                                                    |
 | Unit conversion   | Plain tests                                                         | 0 °C → 32 °F, 100 °C → 212 °F, −40 → −40; km/h → mph; Metric returns the value unchanged                                                                                                                                      |

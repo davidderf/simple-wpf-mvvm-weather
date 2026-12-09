@@ -115,7 +115,10 @@ In each TDD step below, **Tests first** lists the behaviors to drive out in red 
   - the request URLs contain the expected parameters and **no unit parameters**
   - geocoding results map to `Location`s; a response with no `results` → empty list
   - the forecast maps to a `WeatherReport`, with the `daily` arrays zipped into 7 `DailyForecast`s
-  - `HttpRequestException`, timeouts and malformed JSON each → `WeatherServiceException` with a friendly message
+  - coordinates are formatted the same in every culture (`47.6`, never `47,6`)
+  - a blank query returns an empty list without calling the API
+  - `HttpRequestException`, error status codes, timeouts and malformed JSON each → `WeatherServiceException` with a friendly message
+  - cancellation through the caller's token stays an `OperationCanceledException`
 - **Implement:**
   - models `Location`, `CurrentWeather`, `DailyForecast` and `WeatherReport` (always metric) (§5.3)
   - interfaces `IGeocodingService` and `IWeatherService`, plus `WeatherServiceException` (§5.4, §4.7)
