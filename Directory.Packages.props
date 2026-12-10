@@ -16,6 +16,7 @@
   <!-- Tests run on Microsoft.Testing.Platform (see global.json), so the VSTest
        packages (Microsoft.NET.Test.Sdk, xunit.runner.visualstudio) aren't needed. -->
   <ItemGroup Label="Tests">
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
     <PackageVersion Include="NSubstitute" Version="6.2.0" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
   </ItemGroup>

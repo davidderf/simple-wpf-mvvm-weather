@@ -169,8 +169,8 @@ The Open-Meteo clients turn every failure into a `WeatherServiceException` whose
 
 | Failure | Message |
 | ------- | ------- |
-| Network error or HTTP error status (`HttpRequestException`) | "Couldn't reach the weather service. Check your connection and try again." |
-| Timeout (`HttpClient` timeout; from step 4 also the resilience pipeline's `TimeoutRejectedException`) | "The weather service took too long to respond. Try again." |
+| Network error or HTTP error status (`HttpRequestException`), or the circuit breaker is open (`BrokenCircuitException`) | "Couldn't reach the weather service. Check your connection and try again." |
+| Timeout: the resilience pipeline's attempt or total timeout (`TimeoutRejectedException`), or `HttpClient`'s own timeout | "The weather service took too long to respond. Try again." |
 | Unreadable response: malformed JSON, missing required fields, daily arrays of different lengths | "The weather service sent data the app couldn't read. Try again later." |
 
 Cancellation through the caller's token is **not** wrapped. It stays an `OperationCanceledException`, so the ViewModels can tell a cancel from a failure (§4.6).
@@ -254,7 +254,7 @@ Both typed clients use `AddStandardResilienceHandler()`, configured as follows:
 | Total timeout       | 30 s                                                        | The user can cancel sooner with the Cancel button                      |
 | Circuit breaker     | Library defaults                                            | Stops hammering the API if it is down                                  |
 
-A `User-Agent` header names the app only. The options can be overridden, so the tests can set retry delays to zero.
+These values are set in `OpenMeteoServiceCollectionExtensions.ConfigureResilience()`. The User-Agent header is `simple-wpf-mvvm-weather`, which names the app only. `AddOpenMeteoClients()` takes an optional callback that runs after `ConfigureResilience()`, so tests can override values, such as setting the retry delay to zero.
 
 ## 6. Settings persistence
 
@@ -323,7 +323,7 @@ Implemented with a `ContentControl` and `DataTrigger`s on `State`, with no third
 | `MainViewModel`   | NSubstitute fakes                                                   | Load → Loading → Loaded; failure → Error; Retry reloads; **Cancel** reverts to previous data or Empty; a new selection cancels the previous load; unit toggle updates the display and saves settings **without calling the service**; a toggle during a load doesn't cancel it; startup restores the saved location |
 | `SearchViewModel` | NSubstitute fakes                                                   | Empty text disables Search; results populate; **search cancel** works; selection raises the event                                                                                                                             |
 | API clients       | Fake `HttpMessageHandler` + saved JSON responses                    | Request URLs (no unit parameters; coordinates the same in every culture); forecast parsing and daily zip; geocoding with no `results`; errors wrapped in `WeatherServiceException`; caller cancellation not wrapped           |
-| **Retry policy**  | `AddOpenMeteoClients()` with a fake primary handler and zero delays | 503 then 200 succeeds; 400 is not retried; gives up after 3 retries; canceling stops retrying                                                                                                                                |
+| **Retry policy**  | `AddOpenMeteoClients()` with a fake primary handler and zero delays | The configured policy values; each transient status (408, 429, 500, 502, 503, 504) and a network error is retried, then succeeds; 400 is not retried; gives up after 3 retries; attempt and total timeouts; canceling stops retrying |
 | WMO mapping       | Plain tests                                                         | Every code group; unknown code → `Unknown`                                                                                                                                                                                    |
 | Unit conversion   | Plain tests                                                         | 0 °C → 32 °F, 100 °C → 212 °F, −40 → −40; km/h → mph; Metric returns the value unchanged                                                                                                                                      |
 | Settings          | Temp directory                                                      | Round-trip; missing file → defaults; corrupt file → defaults                                                                                                                                                                  |

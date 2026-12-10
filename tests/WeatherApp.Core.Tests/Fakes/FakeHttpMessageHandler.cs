@@ -16,13 +16,31 @@ public sealed class FakeHttpMessageHandler(
         Status(HttpStatusCode.OK, json);
 
     public static FakeHttpMessageHandler Status(HttpStatusCode status, string body = "") =>
-        new((_, _) => Task.FromResult(new HttpResponseMessage(status)
-        {
-            Content = new StringContent(body, Encoding.UTF8, "application/json"),
-        }));
+        Sequence(() => Response(status, body));
 
     public static FakeHttpMessageHandler Throws(Exception exception) =>
-        new((_, _) => Task.FromException<HttpResponseMessage>(exception));
+        Sequence(() => throw exception);
+
+    /// <summary>
+    /// Answers each request with the next response in turn; the last one repeats.
+    /// A response that throws simulates a network failure.
+    /// </summary>
+    public static FakeHttpMessageHandler Sequence(params Func<HttpResponseMessage>[] responses)
+    {
+        var requestCount = 0;
+        return new((_, _) =>
+        {
+            var nextResponse = responses[Math.Min(requestCount++, responses.Length - 1)];
+            try
+            {
+                return Task.FromResult(nextResponse());
+            }
+            catch (Exception ex)
+            {
+                return Task.FromException<HttpResponseMessage>(ex);
+            }
+        });
+    }
 
     /// <summary>Never answers until the request is canceled, like a server that hangs.</summary>
     public static FakeHttpMessageHandler Hangs() =>
@@ -31,6 +49,9 @@ public sealed class FakeHttpMessageHandler(
             await Task.Delay(Timeout.Infinite, ct);
             throw new UnreachableException();
         });
+
+    public static HttpResponseMessage Response(HttpStatusCode status, string body = "") =>
+        new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
     /// <summary>An HttpClient over this handler, with the base address the app's clients expect.</summary>
     public HttpClient CreateClient(string baseAddress) =>

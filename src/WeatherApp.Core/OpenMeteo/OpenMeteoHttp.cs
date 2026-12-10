@@ -1,5 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Polly.CircuitBreaker;
+using Polly.Timeout;
 using WeatherApp.Core.Services;
 
 namespace WeatherApp.Core.OpenMeteo;
@@ -40,13 +42,15 @@ internal static class OpenMeteoHttp
         {
             throw;
         }
-        catch (OperationCanceledException ex)
+        catch (Exception ex) when (ex is OperationCanceledException or TimeoutRejectedException)
         {
-            // Canceled, but not by the caller: HttpClient's own timeout.
+            // Canceled, but not by the caller: HttpClient's own timeout, or the resilience pipeline's
+            // attempt or total timeout.
             throw new WeatherServiceException(TimeoutMessage, ex);
         }
-        catch (HttpRequestException ex)
+        catch (Exception ex) when (ex is HttpRequestException or BrokenCircuitException)
         {
+            // BrokenCircuitException: the pipeline has stopped calling a service that keeps failing.
             throw new WeatherServiceException(ConnectionMessage, ex);
         }
         catch (Exception ex) when (ex is JsonException or FormatException)

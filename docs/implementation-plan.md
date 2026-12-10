@@ -135,7 +135,11 @@ In each TDD step below, **Tests first** lists the behaviors to drive out in red 
   - 400 → not retried
   - 503 every time → gives up after 3 retries with `WeatherServiceException`
   - canceling during a retry → stops at once
-- **Implement:** the `AddOpenMeteoClients()` DI extension, with `AddStandardResilienceHandler()` configured as in §5.5 (3 retries, exponential backoff with jitter, 10 s per attempt, 30 s total, 4xx not retried), and options that tests can override.
+  - `ConfigureResilience()` sets the §5.5 values (checked directly, so tests don't wait on real delays)
+  - each transient status (408, 429, 500, 502, 503, 504) and a network error → retried
+  - every attempt timing out → retried, then the timeout message; the total timeout stops the request quickly
+  - the pipeline's `TimeoutRejectedException` and `BrokenCircuitException` → the timeout and connection messages
+- **Implement:** the `AddOpenMeteoClients()` DI extension, with `AddStandardResilienceHandler()` configured as in §5.5 (3 retries, exponential backoff with jitter, 10 s per attempt, 30 s total, 4xx not retried), and options that tests can override. The tests need the `Microsoft.Extensions.DependencyInjection` package for a real container.
 
 **Check:** red and green runs reported; all tests pass and finish quickly (no real delays).
 **Commit:** `Add resilient HTTP client registration with retry policy`

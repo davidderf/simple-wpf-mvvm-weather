@@ -1,4 +1,6 @@
 using System.Net;
+using Polly.CircuitBreaker;
+using Polly.Timeout;
 using WeatherApp.Core.OpenMeteo;
 using WeatherApp.Core.Services;
 using WeatherApp.Core.Tests.Fakes;
@@ -78,6 +80,36 @@ public class OpenMeteoErrorTests
             () => CallApi(client, FakeHttpMessageHandler.Throws(cause), TestContext.Current.CancellationToken));
 
         Assert.Equal(TimeoutMessage, ex.Message);
+        Assert.Same(cause, ex.InnerException);
+    }
+
+    [Theory]
+    [InlineData(ApiClient.Geocoding)]
+    [InlineData(ApiClient.Weather)]
+    public async Task ResiliencePipelineTimeout_ThrowsTimeoutMessage(ApiClient client)
+    {
+        // Thrown by the retry pipeline (step 4) when an attempt or the whole request runs out of time.
+        var cause = new TimeoutRejectedException();
+
+        var ex = await Assert.ThrowsAsync<WeatherServiceException>(
+            () => CallApi(client, FakeHttpMessageHandler.Throws(cause), TestContext.Current.CancellationToken));
+
+        Assert.Equal(TimeoutMessage, ex.Message);
+        Assert.Same(cause, ex.InnerException);
+    }
+
+    [Theory]
+    [InlineData(ApiClient.Geocoding)]
+    [InlineData(ApiClient.Weather)]
+    public async Task CircuitOpen_ThrowsConnectionMessage(ApiClient client)
+    {
+        // Thrown by the retry pipeline (step 4) while it stops calling a service that keeps failing.
+        var cause = new BrokenCircuitException();
+
+        var ex = await Assert.ThrowsAsync<WeatherServiceException>(
+            () => CallApi(client, FakeHttpMessageHandler.Throws(cause), TestContext.Current.CancellationToken));
+
+        Assert.Equal(ConnectionMessage, ex.Message);
         Assert.Same(cause, ex.InnerException);
     }
 
