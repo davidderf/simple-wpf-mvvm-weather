@@ -4,6 +4,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="clr-namespace:WeatherApp.Core.ViewModels;assembly=WeatherApp.Core"
+             xmlns:behaviors="clr-namespace:WeatherApp.Behaviors"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=vm:SearchViewModel}"
              d:DesignWidth="280" d:DesignHeight="450">
@@ -62,6 +63,8 @@
             </ListBox.InputBindings>
             <ListBox.ItemContainerStyle>
                 <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                    <!-- Only a left click selects (and picks) a result; a right click does nothing. -->
+                    <Setter Property="behaviors:IgnoreRightClick.IsEnabled" Value="True" />
                     <Setter Property="AutomationProperties.Name" Value="{Binding FullName}" />
                     <!-- The template fills the whole item, so a click anywhere on it picks it. -->
                     <Setter Property="Padding" Value="0" />

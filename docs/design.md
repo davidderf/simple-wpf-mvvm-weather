@@ -93,6 +93,7 @@ simple-wpf-mvvm-weather/
 │     ├─ MainWindow.xaml(.cs)    Header, footer, and the two views
 │     ├─ Views/                  SearchView, WeatherView
 │     ├─ Converters/             condition → weather symbol, null → Visibility
+│     ├─ Behaviors/              IgnoreRightClick (only a left click selects a search result)
 │     └─ Resources/              Styles, sizes, fonts, converters
 ├─ tests/
 │  └─ WeatherApp.Core.Tests/    net10.0
