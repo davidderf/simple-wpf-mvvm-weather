@@ -19,13 +19,14 @@ public sealed partial class SearchViewModel : ObservableObject
         SearchText = "";
     }
 
-    /// <summary>Raised when the user picks a place from the results.</summary>
+    /// <summary>Raised each time the user picks a place from the results, even the same one again.</summary>
     public event EventHandler<Location>? LocationSelected;
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SearchCommand))]
     public partial string SearchText { get; set; }
 
+    /// <summary>The highlighted result. Selecting one doesn't pick it, so the arrow keys can move through the list.</summary>
     [ObservableProperty]
     public partial Location? SelectedResult { get; set; }
 
@@ -35,13 +36,20 @@ public sealed partial class SearchViewModel : ObservableObject
 
     public ObservableCollection<Location> Results { get; } = [];
 
-    partial void OnSelectedResultChanged(Location? value)
+    /// <summary>Picks a result (click or Enter in the list).</summary>
+    [RelayCommand(CanExecute = nameof(CanPickResult))]
+    private void PickResult(Location? location)
     {
-        if (value is not null)
+        if (location is null)
         {
-            LocationSelected?.Invoke(this, value);
+            return;
         }
+
+        SelectedResult = location;
+        LocationSelected?.Invoke(this, location);
     }
+
+    private static bool CanPickResult(Location? location) => location is not null;
 
     private bool CanSearch() => !string.IsNullOrWhiteSpace(SearchText);
 

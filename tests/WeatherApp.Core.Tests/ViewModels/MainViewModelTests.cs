@@ -396,10 +396,85 @@ public class MainViewModelTests
     {
         WeatherReturns(Seattle, ReportFor(Seattle));
 
-        _search.SelectedResult = Seattle;
+        _search.PickResultCommand.Execute(Seattle);
         await _viewModel.SelectLocationCommand.ExecutionTask!;
 
         Assert.Equal(ViewState.Loaded, _viewModel.State);
         Assert.Equal(Seattle, _viewModel.SelectedLocation);
+    }
+
+    // ---- 6. Selecting the location already shown: only Refresh reloads it ----
+
+    [Fact]
+    public async Task SelectingTheShownLocationAgain_DoesNotCallTheService()
+    {
+        await LoadSeattle();
+
+        await Select(Seattle with { }); // an equal location, like a new search result for the same place
+
+        await _weatherService.DidNotReceive().GetReportAsync(Arg.Any<Location>(), Arg.Any<CancellationToken>());
+        Assert.Equal(ViewState.Loaded, _viewModel.State);
+        Assert.Equal(Seattle, _viewModel.SelectedLocation);
+    }
+
+    [Fact]
+    public async Task SelectingTheShownLocation_WhileAnotherLoads_CancelsThatLoad_AndShowsItAgain()
+    {
+        await LoadSeattle();
+        WeatherHangsUntilCanceled(Portland);
+        var portlandLoad = Select(Portland);
+
+        await Select(Seattle);
+        await portlandLoad.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        await _weatherService.DidNotReceive().GetReportAsync(Seattle, Arg.Any<CancellationToken>());
+        Assert.Equal(ViewState.Loaded, _viewModel.State);
+        Assert.Equal(Seattle, _viewModel.SelectedLocation);
+        Assert.Null(_viewModel.StatusMessage); // not a user cancel
+        Assert.False(_viewModel.CancelCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task SelectingTheShownLocation_AfterAnotherFailed_ShowsItAgain()
+    {
+        await LoadSeattle();
+        _weatherService.GetReportAsync(Portland, Arg.Any<CancellationToken>())
+            .ThrowsAsync(new WeatherServiceException("Couldn't reach the weather service."));
+        await Select(Portland);
+
+        await Select(Seattle);
+
+        await _weatherService.DidNotReceive().GetReportAsync(Seattle, Arg.Any<CancellationToken>());
+        Assert.Equal(ViewState.Loaded, _viewModel.State);
+        Assert.Equal(Seattle, _viewModel.SelectedLocation);
+        Assert.Null(_viewModel.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task SelectingTheShownLocation_WhileItRefreshes_LetsTheRefreshFinish()
+    {
+        await LoadSeattle();
+        var refreshedReport = new TaskCompletionSource<WeatherReport>();
+        _weatherService.GetReportAsync(Seattle, Arg.Any<CancellationToken>()).Returns(refreshedReport.Task);
+        var refresh = _viewModel.RefreshCommand.ExecuteAsync(null);
+
+        await Select(Seattle);
+        refreshedReport.SetResult(ReportFor(Seattle, temperature: 15));
+        await refresh;
+
+        Assert.Equal(ViewState.Loaded, _viewModel.State);
+        Assert.Equal("59°F", _viewModel.CurrentConditions!.Temperature);
+    }
+
+    [Fact]
+    public async Task Refresh_ReloadsTheShownLocation_EvenThoughSelectingItAgainDoesNot()
+    {
+        await LoadSeattle();
+        WeatherReturns(Seattle, ReportFor(Seattle, temperature: 15));
+
+        await _viewModel.RefreshCommand.ExecuteAsync(null);
+
+        await _weatherService.Received(1).GetReportAsync(Seattle, Arg.Any<CancellationToken>());
+        Assert.Equal("59°F", _viewModel.CurrentConditions!.Temperature);
     }
 }

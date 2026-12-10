@@ -134,28 +134,60 @@ public class SearchViewModelTests
     }
 
     [Fact]
-    public void SelectingAResult_RaisesLocationSelected()
+    public void SelectingAResult_OnlyHighlightsIt()
     {
+        // Moving through the list with the arrow keys changes the selection; it mustn't load each place.
         var viewModel = CreateViewModel();
-        Location? selected = null;
-        viewModel.LocationSelected += (_, location) => selected = location;
-
-        viewModel.SelectedResult = SeattleJalisco;
-
-        Assert.Equal(SeattleJalisco, selected);
-    }
-
-    [Fact]
-    public void ClearingTheSelection_DoesNotRaiseLocationSelected()
-    {
-        var viewModel = CreateViewModel();
-        viewModel.SelectedResult = SeattleWashington;
         var raised = false;
         viewModel.LocationSelected += (_, _) => raised = true;
 
+        viewModel.SelectedResult = SeattleWashington;
+        viewModel.SelectedResult = SeattleJalisco;
         viewModel.SelectedResult = null;
 
         Assert.False(raised);
+    }
+
+    [Fact]
+    public void PickingAResult_RaisesLocationSelected_AndSelectsIt()
+    {
+        var viewModel = CreateViewModel();
+        Location? picked = null;
+        viewModel.LocationSelected += (_, location) => picked = location;
+
+        viewModel.PickResultCommand.Execute(SeattleJalisco);
+
+        Assert.Equal(SeattleJalisco, picked);
+        Assert.Equal(SeattleJalisco, viewModel.SelectedResult);
+    }
+
+    [Fact]
+    public void PickResult_WithNothingSelected_DoesNothing()
+    {
+        // Enter in the list before any result is highlighted passes null.
+        var viewModel = CreateViewModel();
+        var raised = false;
+        viewModel.LocationSelected += (_, _) => raised = true;
+
+        Assert.False(viewModel.PickResultCommand.CanExecute(null));
+        Assert.True(viewModel.PickResultCommand.CanExecute(SeattleWashington));
+
+        viewModel.PickResultCommand.Execute(null); // Execute doesn't check CanExecute itself
+        Assert.False(raised);
+    }
+
+    [Fact]
+    public void PickingTheSameResultAgain_RaisesLocationSelectedAgain()
+    {
+        // For example after canceling its load: picking it again must load it again.
+        var viewModel = CreateViewModel();
+        var pickCount = 0;
+        viewModel.LocationSelected += (_, _) => pickCount++;
+
+        viewModel.PickResultCommand.Execute(SeattleWashington);
+        viewModel.PickResultCommand.Execute(SeattleWashington);
+
+        Assert.Equal(2, pickCount);
     }
 
     private static async Task<IReadOnlyList<Location>> WaitUntilCanceled(CancellationToken ct)

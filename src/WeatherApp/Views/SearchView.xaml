@@ -8,7 +8,7 @@
              d:DataContext="{d:DesignInstance Type=vm:SearchViewModel}"
              d:DesignWidth="280" d:DesignHeight="450">
 
-    <!-- The city search panel: Enter searches, Escape stops a search, picking a result loads it. -->
+    <!-- The city search panel: Enter searches, Escape stops a search, a click or Enter on a result loads it. -->
     <DockPanel>
         <Grid DockPanel.Dock="Top">
             <Grid.ColumnDefinitions>
@@ -53,21 +53,34 @@
                    Text="{Binding StatusMessage}"
                    Visibility="{Binding StatusMessage, Converter={StaticResource NullToVisibility}}" />
 
+        <!-- The arrow keys only move the highlight; a click or Enter picks the result and loads it. -->
         <ListBox Margin="0,8,0,0" BorderThickness="0" Background="Transparent"
                  ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}"
                  AutomationProperties.Name="Search results">
+            <ListBox.InputBindings>
+                <KeyBinding Key="Enter" Command="{Binding PickResultCommand}" CommandParameter="{Binding SelectedResult}" />
+            </ListBox.InputBindings>
             <ListBox.ItemContainerStyle>
                 <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                     <Setter Property="AutomationProperties.Name" Value="{Binding FullName}" />
+                    <!-- The template fills the whole item, so a click anywhere on it picks it. -->
+                    <Setter Property="Padding" Value="0" />
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
                 </Style>
             </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>
                 <DataTemplate>
-                    <StackPanel Margin="0,2">
-                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding RegionAndCountry}" Style="{StaticResource SecondaryText}"
-                                   Visibility="{Binding RegionAndCountry, Converter={StaticResource NullToVisibility}}" />
-                    </StackPanel>
+                    <Border Background="Transparent" Padding="{StaticResource ListItemPadding}">
+                        <Border.InputBindings>
+                            <MouseBinding Gesture="LeftClick" CommandParameter="{Binding}"
+                                          Command="{Binding DataContext.PickResultCommand, RelativeSource={RelativeSource AncestorType=ListBox}}" />
+                        </Border.InputBindings>
+                        <StackPanel>
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding RegionAndCountry}" Style="{StaticResource SecondaryText}"
+                                       Visibility="{Binding RegionAndCountry, Converter={StaticResource NullToVisibility}}" />
+                        </StackPanel>
+                    </Border>
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>

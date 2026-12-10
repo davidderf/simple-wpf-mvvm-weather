@@ -88,9 +88,42 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>Runs when a search result is picked. Any load still running is canceled first.</summary>
+    /// <summary>
+    /// Runs when a search result is picked. Any load still running is canceled first.
+    /// The location whose report is shown isn't loaded again: only Refresh reloads it.
+    /// </summary>
     [RelayCommand(AllowConcurrentExecutions = true)]
-    private Task SelectLocationAsync(Location location) => LoadAsync(location);
+    private Task SelectLocationAsync(Location location)
+    {
+        if (location == _shownReport?.Location)
+        {
+            // A refresh of it that is still running is left to finish.
+            if (!(State == ViewState.Loading && location == SelectedLocation))
+            {
+                ShowTheShownReportAgain();
+            }
+
+            return Task.CompletedTask;
+        }
+
+        return LoadAsync(location);
+    }
+
+    /// <summary>
+    /// Goes back to the report on screen, for example from another place's error or from a load still
+    /// running, which is canceled quietly as a replaced load.
+    /// </summary>
+    private void ShowTheShownReportAgain()
+    {
+        var runningLoad = _currentLoad;
+        _currentLoad = null;
+        runningLoad?.Cancel();
+
+        SelectedLocation = _shownReport!.Location;
+        ErrorMessage = null;
+        StatusMessage = null;
+        State = ViewState.Loaded;
+    }
 
     private bool HasLocation() => SelectedLocation is not null;
 

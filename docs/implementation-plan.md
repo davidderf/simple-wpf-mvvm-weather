@@ -3,7 +3,7 @@
 **Status:** Approved.
 **Based on:** [design.md](design.md) (approved). Section references like §4.6 point there.
 
-The app is built in 12 steps using **AI-assisted development** and **test-driven development** (§2). Each step is **one commit** on `main` with Software Engineer review before commit. There are no feature branches or pull requests for initial MVP. Every step leaves the solution building with all tests passing.
+The app is built in 12 steps, plus step 9a added during review, using **AI-assisted development** and **test-driven development** (§2). Each step is **one commit** on `main` with Software Engineer review before commit. There are no feature branches or pull requests for initial MVP. Every step leaves the solution building with all tests passing.
 
 ---
 
@@ -25,6 +25,7 @@ The app is built in 12 steps using **AI-assisted development** and **test-driven
    - **request changes**: Claude makes them and reports again (back to 3).
 
    Approval covers only what Software Engineer has seen. Any change made after the review, including documentation, goes back for review and approval before the commit.
+
 6. Claude never starts the next step until the current one is committed.
 
 Commit messages use the imperative mood (`Add Open-Meteo API clients`). A short body says what the step adds. Messages have no `Co-Authored-By` trailer.
@@ -59,15 +60,15 @@ Rules:
 
 These are implementation details the design doesn't cover. Approving the plan approves these too.
 
-| #   | Choice                                                                         | Reason                                                                                |
-| --- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| P1  | `global.json` pins SDK 10.0.x (`rollForward: latestFeature`)                   | The build uses .NET 10 even though SDK 9 is also installed, and CI matches.           |
-| P1a | `global.json` selects **Microsoft Testing Platform** as the `dotnet test` runner | xUnit v3 4.x requires it: the .NET 10 SDK no longer runs it through VSTest. As a result the VSTest packages (`Microsoft.NET.Test.Sdk`, `xunit.runner.visualstudio`) aren't used. |
-| P2  | **Central package management** (`Directory.Packages.props`)                    | All NuGet versions live in one file. This is the norm for modern multi-project repos. |
-| P3  | **xUnit v3** (`xunit.v3`)                                                      | The current xUnit line, with first-class .NET 10 support.                             |
-| P4  | Package versions: latest stable at the time of step 1, except Microsoft.Extensions.* stays on the latest **10.x** | 10.x matches the .NET 10 LTS runtime; 11.x goes with .NET 11. Versions are in `Directory.Packages.props`. |
-| P5  | `TimeProvider` is injected into `MainViewModel`                                | The "Updated 12:45 PM" time can be tested without depending on the real clock.        |
-| P6  | JSON test fixtures are captured from the live API with a fixed query (Seattle) | Real responses, as §8.1 asks. The request carries no personal data.                   |
+| #   | Choice                                                                                                             | Reason                                                                                                                                                                           |
+| --- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P1  | `global.json` pins SDK 10.0.x (`rollForward: latestFeature`)                                                       | The build uses .NET 10 even though SDK 9 is also installed, and CI matches.                                                                                                      |
+| P1a | `global.json` selects **Microsoft Testing Platform** as the `dotnet test` runner                                   | xUnit v3 4.x requires it: the .NET 10 SDK no longer runs it through VSTest. As a result the VSTest packages (`Microsoft.NET.Test.Sdk`, `xunit.runner.visualstudio`) aren't used. |
+| P2  | **Central package management** (`Directory.Packages.props`)                                                        | All NuGet versions live in one file. This is the norm for modern multi-project repos.                                                                                            |
+| P3  | **xUnit v3** (`xunit.v3`)                                                                                          | The current xUnit line, with first-class .NET 10 support.                                                                                                                        |
+| P4  | Package versions: latest stable at the time of step 1, except Microsoft.Extensions.\* stays on the latest **10.x** | 10.x matches the .NET 10 LTS runtime; 11.x goes with .NET 11. Versions are in `Directory.Packages.props`.                                                                        |
+| P5  | `TimeProvider` is injected into `MainViewModel`                                                                    | The "Updated 12:45 PM" time can be tested without depending on the real clock.                                                                                                   |
+| P6  | JSON test fixtures are captured from the live API with a fixed query (Seattle)                                     | Real responses, as §8.1 asks. The request carries no personal data.                                                                                                              |
 
 ## 4. Steps
 
@@ -199,6 +200,16 @@ Done in two red → green cycles: the display ViewModels first, then `MainViewMo
 
 **Check:** you can try every state by hand: empty, loading, cancel, error (for example with the network off) and retry, loaded, unit toggle, light and dark themes, keyboard only.
 **Commit:** `Add views, styles and converters`
+
+### Step 9a: Pick search results on click or Enter, without reloading the shown location
+
+Added during the step 9 review. Picking a result whenever the list selection changed using arrow keys (step 6) had two problems: the arrow keys loaded every place they passed, and a result whose load was canceled couldn't be picked again, since its selection didn't change.
+
+- **Tests first** (`SearchViewModel`): selecting a result only highlights it; `PickResultCommand` raises `LocationSelected` and selects the result; picking the same result again raises it again; picking with nothing selected does nothing. The `MainViewModel` test for picking a search result goes through the command. Also from the review (`MainViewModel`): selecting the location already shown makes no request, also while another place loads (that load is canceled quietly) or after another place failed; a running refresh of it is left to finish; Refresh still reloads it.
+- **Implement:** `PickResultCommand` on `SearchViewModel`, and remove the pick on selection change. The short circuit goes in `MainViewModel.SelectLocation`, the only place that knows which report is shown; `LoadAsync`, which Refresh and Retry use, is unchanged. In `SearchView`, a click on a result or Enter in the list runs the command; each result's template fills its item so a click anywhere on it counts.
+
+**Check:** red and green runs reported; all tests pass; in the app, the arrow keys move through the results without loading, Enter or a click loads one, and picking the shown location again doesn't reload it.
+**Commit:** `Pick search results on click or Enter`
 
 ### Step 10: Continuous integration
 
