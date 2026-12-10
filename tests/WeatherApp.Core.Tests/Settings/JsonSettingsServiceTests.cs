@@ -1,5 +1,8 @@
+using System.Text.Json;
+
 using WeatherApp.Core.Models;
 using WeatherApp.Core.Settings;
+using WeatherApp.Core.Tests.Fakes;
 
 namespace WeatherApp.Core.Tests.Settings;
 
@@ -67,6 +70,92 @@ public sealed class JsonSettingsServiceTests : IDisposable
         var json = File.ReadAllText(SettingsFilePath);
         Assert.Contains("\"units\": \"Imperial\"", json);
         Assert.Contains("\"name\": \"Seattle\"", json);
+    }
+
+    [Fact]
+    public async Task Save_StoresOnlyTheLocationFields_NotTheDisplayNames()
+    {
+        await CreateService().SaveAsync(new AppSettings(Seattle, Units.Imperial), TestContext.Current.CancellationToken);
+
+        using var json = JsonDocument.Parse(File.ReadAllText(SettingsFilePath));
+        var storedFields = json.RootElement.GetProperty("lastLocation").EnumerateObject().Select(field => field.Name);
+        Assert.Equal(["name", "region", "country", "latitude", "longitude"], storedFields);
+    }
+
+    // Overlapping saves only collide when their file writes happen to coincide, so each test repeats
+    // the overlap over several rounds to make a lost save near certain to show.
+    private const int OverlapRounds = 20;
+    private const int SavesPerRound = 100;
+
+    /// <summary>Alternates units, starting differently each round, so the expected last value changes too.</summary>
+    private static AppSettings OverlappingSave(int round, int index) =>
+        new(Seattle, (round + index) % 2 == 0 ? Units.Metric : Units.Imperial);
+
+    private static AppSettings LastSaveOfRound(int round) => OverlappingSave(round, SavesPerRound - 1);
+
+    [Fact]
+    public async Task OverlappingSaves_LeaveTheLastSettingsSaved_AndNoTemporaryFile()
+    {
+        var service = CreateService();
+
+        for (var round = 0; round < OverlapRounds; round++)
+        {
+            var saves = Enumerable.Range(0, SavesPerRound)
+                .Select(index => service.SaveAsync(OverlappingSave(round, index), TestContext.Current.CancellationToken))
+                .ToList();
+            await Task.WhenAll(saves);
+
+            Assert.Equal(LastSaveOfRound(round), CreateService().Load());
+            var file = Assert.Single(Directory.GetFiles(Path.GetDirectoryName(SettingsFilePath)!));
+            Assert.Equal(SettingsFilePath, file);
+        }
+    }
+
+    [Fact]
+    public async Task WaitForPendingSaves_ReturnsOnceEverySaveStartedIsWritten()
+    {
+        var service = CreateService();
+
+        for (var round = 0; round < OverlapRounds; round++)
+        {
+            for (var index = 0; index < SavesPerRound; index++)
+            {
+                _ = service.SaveAsync(OverlappingSave(round, index), TestContext.Current.CancellationToken);
+            }
+
+            await service.WaitForPendingSavesAsync();
+
+            Assert.Equal(LastSaveOfRound(round), CreateService().Load());
+        }
+    }
+
+    [Fact]
+    public async Task Save_StartedOnABlockedUIThread_StillFinishes()
+    {
+        var service = CreateService();
+        var uiContext = SynchronizationContext.Current;
+        Task save;
+        try
+        {
+            SynchronizationContext.SetSynchronizationContext(new BlockedSynchronizationContext());
+            save = service.SaveAsync(new AppSettings(Seattle, Units.Imperial), TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(uiContext);
+        }
+
+        // The app waits like this at exit, while its UI thread is blocked.
+        await service.WaitForPendingSavesAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        Assert.True(save.IsCompletedSuccessfully);
+        Assert.Equal(Units.Imperial, CreateService().Load().Units);
+    }
+
+    [Fact]
+    public async Task WaitForPendingSaves_WithNothingSaved_ReturnsAtOnce()
+    {
+        await CreateService().WaitForPendingSavesAsync();
     }
 
     [Fact]

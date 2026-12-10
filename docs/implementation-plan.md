@@ -189,12 +189,13 @@ Done in two red → green cycles: the display ViewModels first, then `MainViewMo
 ### Step 9: Views, styling and converters
 
 - `SearchView` and `WeatherView` as `UserControl`s, plus the layout in §7.1, the footer credit and the last-updated time.
-- Right-panel states with a `ContentControl` and `DataTrigger`s (§7.2): Empty message; Loading overlay with progress ring and **Cancel**, previous data dimmed; Error with **Retry**.
-- `DataTemplate`s for forecast cards and search results.
-- Converters: condition + `IsDay` → Segoe Fluent Icons glyph (falling back to Segoe MDL2 Assets); bool/null → `Visibility`. These are thin lookups with no other logic (§2).
+- Right-panel states with a `ContentControl` and `DataTrigger`s (§7.2): Empty message; Loading overlay with a progress bar and **Cancel**, previous data dimmed; Error with **Retry**.
+- `DataTemplate`s for forecast cards and search results. The results show the place name over its region and country, from `Location.RegionAndCountry`, which is test-driven in Core along with `Location.FullName`.
+- Converters: condition + `IsDay` → Unicode weather symbol in Segoe UI Symbol (§7.3); null → `Visibility`, with WPF's own `BooleanToVisibilityConverter` for bools. These are thin lookups with no other logic (§2).
 - `Resources/` dictionaries for sizes and styles, with no hard-coded colors (§7.3).
 - Enter-to-search `KeyBinding`, `d:DataContext` design-time data, `AutomationProperties.Name` on icon-only buttons, full keyboard navigation (§7.4).
 - Code-behind holds only `InitializeComponent()`.
+- Found while checking this step, fixed test-first in Core: overlapping settings saves could leave the older units saved, and exit didn't wait for a save still running. Saves now run in order, and `App.OnExit` waits for them (§6).
 
 **Check:** you can try every state by hand: empty, loading, cancel, error (for example with the network off) and retry, loaded, unit toggle, light and dark themes, keyboard only.
 **Commit:** `Add views, styles and converters`

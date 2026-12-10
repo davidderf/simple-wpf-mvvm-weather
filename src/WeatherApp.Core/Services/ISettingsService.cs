@@ -16,4 +16,7 @@ public interface ISettingsService
     /// </summary>
     /// <exception cref="OperationCanceledException">The save was canceled through <paramref name="ct"/>.</exception>
     Task SaveAsync(AppSettings settings, CancellationToken ct);
+
+    /// <summary>Completes once every save started so far has finished. Never throws.</summary>
+    Task WaitForPendingSavesAsync();
 }

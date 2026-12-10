@@ -44,7 +44,9 @@ public partial class App : Application
     {
         if (_host is not null)
         {
+            // Let a settings save still running (for example, right after a unit switch) finish.
             // Nothing awaited here resumes on the UI thread, so waiting can't deadlock.
+            _host.Services.GetRequiredService<ISettingsService>().WaitForPendingSavesAsync().Wait(ShutdownTimeout);
             _host.StopAsync(ShutdownTimeout).GetAwaiter().GetResult();
             _host.Dispose();
         }

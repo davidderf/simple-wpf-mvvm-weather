@@ -53,9 +53,7 @@ public sealed partial class MainViewModel : ObservableObject
     public partial Location? SelectedLocation { get; set; }
 
     /// <summary>For example "Seattle, Washington, United States"; null when no location is selected.</summary>
-    public string? LocationName => SelectedLocation is { } location
-        ? string.Join(", ", new[] { location.Name, location.Region, location.Country }.Where(part => !string.IsNullOrEmpty(part)))
-        : null;
+    public string? LocationName => SelectedLocation?.FullName;
 
     [ObservableProperty]
     public partial Units Units { get; set; }

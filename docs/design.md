@@ -90,9 +90,10 @@ simple-wpf-mvvm-weather/
 │  │  └─ ViewModels/             MainViewModel, SearchViewModel, CurrentConditionsViewModel, DayForecastViewModel, ViewState, DisplayFormat
 │  └─ WeatherApp/               net10.0-windows (WPF executable)
 │     ├─ App.xaml(.cs)           Host setup, DI, startup/shutdown
-│     ├─ Views/                  MainWindow, SearchView, WeatherView
-│     ├─ Converters/             condition → glyph, bool/null → Visibility
-│     └─ Resources/              Styles, spacing, icon font
+│     ├─ MainWindow.xaml(.cs)    Header, footer, and the two views
+│     ├─ Views/                  SearchView, WeatherView
+│     ├─ Converters/             condition → weather symbol, null → Visibility
+│     └─ Resources/              Styles, sizes, fonts, converters
 ├─ tests/
 │  └─ WeatherApp.Core.Tests/    net10.0
 ├─ docs/
@@ -118,7 +119,7 @@ simple-wpf-mvvm-weather/
 
 | ViewModel                    | Responsibility                                                                                                                                                                                                   |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MainViewModel`              | Root of the window. Owns `Search`, `SelectedLocation` and `LocationName` (for example "Seattle, Washington, United States", leaving out missing parts), `Units`, `State`, `ErrorMessage`, `StatusMessage` ("Request canceled"), `LastUpdated` (local time, from an injected `TimeProvider`), `CurrentConditions` and `Forecast`. Commands: `SelectLocation`, `Refresh`, `Retry` (only in Error), `Cancel` (only while loading), `ToggleUnits`. `InitializeAsync()` restores the settings at startup. |
+| `MainViewModel`              | Root of the window. Owns `Search`, `SelectedLocation` and `LocationName` (the location's `FullName`, for example "Seattle, Washington, United States"), `Units`, `State`, `ErrorMessage`, `StatusMessage` ("Request canceled"), `LastUpdated` (local time, from an injected `TimeProvider`), `CurrentConditions` and `Forecast`. Commands: `SelectLocation`, `Refresh`, `Retry` (only in Error), `Cancel` (only while loading), `ToggleUnits`. `InitializeAsync()` restores the settings at startup. |
 | `SearchViewModel`            | `SearchText`, `SearchCommand` (async, cancelable; disabled while the text is blank), `Results`, `SelectedResult`, `StatusMessage` ("No places found for "…"." or the service's error message; nothing after a cancel). Raises `LocationSelected` when a location is picked. |
 | `CurrentConditionsViewModel` | Current weather as display text in the selected units: temperature ("54°F"), feels-like ("50°"), humidity ("81%"), wind ("9 mph"), description, condition and day/night.                                          |
 | `DayForecastViewModel`       | One per forecast day: day name ("Today" for the location's current date, otherwise "Thu"), high and low ("55°"), chance of rain ("80%", or nothing if missing) and condition.                                    |
@@ -189,7 +190,7 @@ Cancellation through the caller's token is **not** wrapped. It stays an `Operati
 2. Shows `MainWindow` with `DataContext = MainViewModel`, set in `App` so the window's code-behind stays at `InitializeComponent()`.
 3. Calls `MainViewModel.InitializeAsync()`, which restores settings and loads the saved location if there is one.
 
-`OnExit` stops the host (waiting at most 5 seconds) and disposes it.
+`OnExit` waits for any settings save still running (§6), then stops the host and disposes it. Each wait is limited to 5 seconds.
 
 ## 5. Weather API (Open-Meteo)
 
@@ -221,6 +222,7 @@ The `daily` block comes back as parallel arrays. The mapper zips them into a lis
 
 ```
 record Location(string Name, string? Region, string? Country, double Latitude, double Longitude)
+{ string FullName; string? RegionAndCountry; }                    // display names, leaving out missing parts; not saved
 record CurrentWeather(double Temperature, double FeelsLike, int Humidity, double WindSpeed,
                       WeatherCondition Condition, string Description, bool IsDay, DateTimeOffset ObservedAt)
 record DailyForecast(DateOnly Date, double High, double Low, int? PrecipitationChance,
@@ -240,7 +242,8 @@ Models always hold metric values. Conversion happens only when building the disp
 ```
 interface IGeocodingService { Task<IReadOnlyList<Location>> SearchAsync(string query, CancellationToken ct); }
 interface IWeatherService   { Task<WeatherReport> GetReportAsync(Location location, CancellationToken ct); }
-interface ISettingsService  { AppSettings Load(); Task SaveAsync(AppSettings settings, CancellationToken ct); }
+interface ISettingsService  { AppSettings Load(); Task SaveAsync(AppSettings settings, CancellationToken ct);
+                              Task WaitForPendingSavesAsync(); }
 ```
 
 WMO weather codes (0 clear, 1–2 partly cloudy, 3 cloudy, 45/48 fog, 51–67 drizzle/rain, 71–77 and 85/86 snow, 80–82 showers, 95–99 thunderstorm) map to a `WeatherCondition` enum plus a description in Core (`WmoCodeMapper`). Any other code maps to `Unknown`. The WPF layer maps the condition (and `IsDay`) to an icon.
@@ -266,6 +269,7 @@ These values are set in `OpenMeteoServiceCollectionExtensions.ConfigureResilienc
 - A missing, locked or unreadable file falls back to `AppSettings.Default`: no location, imperial units (the app is written for a US audience). Unreadable includes malformed JSON, the wrong shape, an unknown unit name, a unit given as a number, and a location with a missing name. Loading never throws.
 - Writes go to a temp file that then replaces the original, so a crash or failure mid-write cannot corrupt the settings. Any leftover temp file is deleted.
 - Saving is best effort: a disk error (for example, the file is locked) is not thrown and leaves the previous file as it was, because losing a setting must never break the app. Cancellation is still thrown as `OperationCanceledException`.
+- Saves run one at a time, in the order they were started, so two quick unit switches can't collide on the temp file or leave the older units saved. `WaitForPendingSavesAsync()` completes once every save started so far has finished; the app calls it at exit. Saves never need the UI thread to finish, so that wait can't deadlock.
 - Settings are saved when a location's forecast loads successfully and when the units change. A canceled or failed load does not change the saved location, so the app reopens on the last location that worked.
 
 ## 7. UI
@@ -300,16 +304,16 @@ Loading (overlays the right panel, previous data dimmed beneath):
 | State   | Shows                                                              |
 | ------- | ------------------------------------------------------------------ |
 | Empty   | "Search for a city to see the weather"                             |
-| Loading | Progress ring + **Cancel** button; previous data dimmed if present |
+| Loading | Progress bar + **Cancel** button; previous data dimmed if present |
 | Loaded  | Current conditions + forecast cards                                |
 | Error   | Message + **Retry** button                                         |
 
-Implemented with a `ContentControl` and `DataTrigger`s on `State`, with no third-party libraries.
+Implemented with a `ContentControl` and `DataTrigger`s on `State`, with no third-party libraries. WPF has no progress ring control, so Loading uses an indeterminate `ProgressBar`.
 
 ### 7.3 Styling
 
 - WPF Fluent theme, following the Windows light/dark setting.
-- Weather icons are glyphs from `Segoe Fluent Icons` (falling back to `Segoe MDL2 Assets`), chosen by a converter. No image files.
+- Weather icons are the Unicode weather symbols (☀ ⛅ ☁ 🌫 🌧 🌦 🌨 ⛈, and 🌙 for a clear night) in `Segoe UI Symbol`, which ships with Windows and draws them in one color, so they follow the theme. A converter picks the symbol from the condition and `IsDay`. `Segoe Fluent Icons` has no rain, snow, fog or moon glyphs, so it is used only for the search and refresh buttons (falling back to `Segoe MDL2 Assets`). No image files.
 - Shared sizes and styles live in `Resources/` dictionaries. Views contain no hard-coded colors.
 
 ### 7.4 WPF practices demonstrated
@@ -317,8 +321,8 @@ Implemented with a `ContentControl` and `DataTrigger`s on `State`, with no third
 - Commands for every action, including Enter-to-search through a `KeyBinding`; code-behind holds only `InitializeComponent()`
 - `StringFormat` for temperatures and percentages; value converters
 - `DataTemplate`s for forecast cards and search results
-- `d:DataContext` design-time data so views render in the XAML designer
-- Accessibility: `AutomationProperties.Name` on icon-only buttons and icons; full keyboard navigation
+- `d:DataContext` design-time types, so the XAML designer and IntelliSense know each view's bindings
+- Accessibility: `AutomationProperties.Name` on icon-only buttons, icons and search results; full keyboard navigation; Escape stops a search
 
 ## 8. Testing and CI
 
@@ -331,8 +335,9 @@ Implemented with a `ContentControl` and `DataTrigger`s on `State`, with no third
 | API clients       | Fake `HttpMessageHandler` + saved JSON responses                    | Request URLs (no unit parameters; coordinates the same in every culture); forecast parsing and daily zip; geocoding with no `results`; errors wrapped in `WeatherServiceException`; caller cancellation not wrapped           |
 | **Retry policy**  | `AddOpenMeteoClients()` with a fake primary handler and zero delays | The configured policy values; each transient status (408, 429, 500, 502, 503, 504) and a network error is retried, then succeeds; 400 is not retried; gives up after 3 retries; attempt and total timeouts; canceling stops retrying |
 | WMO mapping       | Plain tests                                                         | Every code group; unknown code → `Unknown`                                                                                                                                                                                    |
+| `Location` names  | Plain tests                                                         | `FullName` and `RegionAndCountry` leave out missing or empty parts; `RegionAndCountry` is null when both are missing |
 | Unit conversion   | Plain tests                                                         | 0 °C → 32 °F, 100 °C → 212 °F, −40 → −40; km/h → mph; Metric returns the value unchanged                                                                                                                                      |
-| Settings          | Temp directory                                                      | Default path; round-trip with and without a location; readable JSON; missing or unreadable file → defaults; a locked file isn't overwritten and doesn't throw; a write failing part-way keeps the previous file; cancel throws |
+| Settings          | Temp directory                                                      | Default path; round-trip with and without a location; readable JSON; missing or unreadable file → defaults; a locked file isn't overwritten and doesn't throw; a write failing part-way keeps the previous file; cancel throws; the location's display names aren't saved; overlapping saves leave the last settings and no temp file; waiting for pending saves; a save started on a blocked UI thread still finishes |
 
 The JSON fixtures are real Open-Meteo responses, captured once and saved in the test project.
 

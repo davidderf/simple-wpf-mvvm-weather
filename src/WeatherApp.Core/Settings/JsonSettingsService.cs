@@ -18,6 +18,11 @@ public sealed class JsonSettingsService(string filePath) : ISettingsService
         Converters = { new JsonStringEnumConverter(allowIntegerValues: false) },
     };
 
+    // Saves run one at a time, in the order they were started: overlapping saves would share the
+    // temp file, and an older save could finish last.
+    private readonly Lock _saveOrderLock = new();
+    private Task _lastSave = Task.CompletedTask;
+
     /// <summary><c>%LocalAppData%\WeatherApp\settings.json</c></summary>
     public static string DefaultFilePath { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WeatherApp", "settings.json");
@@ -36,7 +41,34 @@ public sealed class JsonSettingsService(string filePath) : ISettingsService
         }
     }
 
-    public async Task SaveAsync(AppSettings settings, CancellationToken ct)
+    public Task SaveAsync(AppSettings settings, CancellationToken ct)
+    {
+        lock (_saveOrderLock)
+        {
+            _lastSave = SaveAfterAsync(_lastSave, settings, ct);
+            return _lastSave;
+        }
+    }
+
+    public async Task WaitForPendingSavesAsync()
+    {
+        Task lastSave;
+        lock (_saveOrderLock)
+        {
+            lastSave = _lastSave;
+        }
+
+        await lastSave.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
+
+    private async Task SaveAfterAsync(Task previousSave, AppSettings settings, CancellationToken ct)
+    {
+        // Wait for the save before this one. Its failure or cancellation belongs to its own caller.
+        await previousSave.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        await WriteAsync(settings, ct).ConfigureAwait(false);
+    }
+
+    private async Task WriteAsync(AppSettings settings, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
 
@@ -45,7 +77,10 @@ public sealed class JsonSettingsService(string filePath) : ISettingsService
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
-            await using (var stream = File.Create(tempFilePath))
+            // ConfigureAwait(false) throughout: the app waits for saves at exit on its UI thread,
+            // so a save must never need that thread to finish.
+            var stream = File.Create(tempFilePath);
+            await using (stream.ConfigureAwait(false))
             {
                 await JsonSerializer.SerializeAsync(stream, settings, JsonOptions, ct).ConfigureAwait(false);
             }

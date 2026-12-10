@@ -1,0 +1,128 @@
+<UserControl x:Class="WeatherApp.Views.WeatherView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="clr-namespace:WeatherApp.Core.ViewModels;assembly=WeatherApp.Core"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
+             d:DesignWidth="580" d:DesignHeight="450">
+
+    <UserControl.Resources>
+        <!-- Loaded: current conditions and the 7-day forecast. Also shown dimmed under the Loading overlay. -->
+        <DataTemplate x:Key="ReportTemplate" DataType="{x:Type vm:MainViewModel}">
+            <StackPanel Visibility="{Binding CurrentConditions, Converter={StaticResource NullToVisibility}}">
+                <Grid DataContext="{Binding CurrentConditions}" Margin="0,8,0,24">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Style="{StaticResource WeatherSymbolText}" FontSize="{StaticResource CurrentIconFontSize}"
+                               VerticalAlignment="Center" Margin="0,0,16,0"
+                               AutomationProperties.Name="{Binding Description}">
+                        <TextBlock.Text>
+                            <MultiBinding Converter="{StaticResource WeatherIcon}">
+                                <Binding Path="Condition" />
+                                <Binding Path="IsDay" />
+                            </MultiBinding>
+                        </TextBlock.Text>
+                    </TextBlock>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Temperature}" FontSize="{StaticResource TemperatureFontSize}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Description}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Margin="32,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource SecondaryText}" Text="{Binding FeelsLike, StringFormat=Feels like {0}}" />
+                        <TextBlock Style="{StaticResource SecondaryText}" Text="{Binding Humidity, StringFormat=Humidity {0}}" />
+                        <TextBlock Style="{StaticResource SecondaryText}" Text="{Binding WindSpeed, StringFormat=Wind {0}}" />
+                    </StackPanel>
+                </Grid>
+
+                <ItemsControl ItemsSource="{Binding Forecast}" Focusable="False" AutomationProperties.Name="7-day forecast">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Rows="1" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:DayForecastViewModel}">
+                            <Border Style="{StaticResource Card}" Margin="0,0,8,0">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding DayName}" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                    <TextBlock Style="{StaticResource WeatherSymbolText}" FontSize="{StaticResource ForecastIconFontSize}"
+                                               Margin="0,4" AutomationProperties.Name="{Binding Condition}">
+                                        <TextBlock.Text>
+                                            <MultiBinding Converter="{StaticResource WeatherIcon}">
+                                                <Binding Path="Condition" />
+                                            </MultiBinding>
+                                        </TextBlock.Text>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding High}" HorizontalAlignment="Center" FontWeight="SemiBold" />
+                                    <TextBlock Text="{Binding Low}" HorizontalAlignment="Center" Style="{StaticResource SecondaryText}" />
+                                    <TextBlock Text="{Binding PrecipitationChance}" HorizontalAlignment="Center"
+                                               Style="{StaticResource SecondaryText}" ToolTip="Chance of precipitation"
+                                               Visibility="{Binding PrecipitationChance, Converter={StaticResource NullToVisibility}}" />
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </DataTemplate>
+
+        <DataTemplate x:Key="EmptyTemplate" DataType="{x:Type vm:MainViewModel}">
+            <TextBlock Text="Search for a city to see the weather" Style="{StaticResource SecondaryText}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </DataTemplate>
+
+        <DataTemplate x:Key="LoadingTemplate" DataType="{x:Type vm:MainViewModel}">
+            <Grid>
+                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource ReportTemplate}"
+                                  Opacity="0.35" IsHitTestVisible="False" />
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <ProgressBar IsIndeterminate="True" Width="200" AutomationProperties.Name="Loading" />
+                    <TextBlock Margin="0,12" HorizontalAlignment="Center"
+                               Text="{Binding SelectedLocation.Name, StringFormat=Loading weather for {0}…}" />
+                    <Button Content="Cancel" HorizontalAlignment="Center" Command="{Binding CancelCommand}" />
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="ErrorTemplate" DataType="{x:Type vm:MainViewModel}">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="400">
+                <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" TextAlignment="Center" />
+                <Button Content="Retry" Margin="0,12,0,0" HorizontalAlignment="Center" Command="{Binding RetryCommand}" />
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource LocationText}" Text="{Binding LocationName}" />
+        <TextBlock DockPanel.Dock="Top" Style="{StaticResource SecondaryText}" Text="{Binding StatusMessage}"
+                   Visibility="{Binding StatusMessage, Converter={StaticResource NullToVisibility}}" />
+
+        <!-- One template per state (design §7.2). -->
+        <ContentControl Content="{Binding}" Focusable="False">
+            <ContentControl.Style>
+                <Style TargetType="ContentControl">
+                    <Setter Property="ContentTemplate" Value="{StaticResource EmptyTemplate}" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static vm:ViewState.Loading}">
+                            <Setter Property="ContentTemplate" Value="{StaticResource LoadingTemplate}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static vm:ViewState.Loaded}">
+                            <Setter Property="ContentTemplate" Value="{StaticResource ReportTemplate}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static vm:ViewState.Error}">
+                            <Setter Property="ContentTemplate" Value="{StaticResource ErrorTemplate}" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </ContentControl.Style>
+        </ContentControl>
+    </DockPanel>
+</UserControl>

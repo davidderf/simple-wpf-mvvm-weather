@@ -4,82 +4,68 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:WeatherApp.Core.ViewModels;assembly=WeatherApp.Core"
+        xmlns:models="clr-namespace:WeatherApp.Core.Models;assembly=WeatherApp.Core"
+        xmlns:views="clr-namespace:WeatherApp.Views"
         mc:Ignorable="d"
         d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
-        Title="Weather" Height="600" Width="900">
+        Title="Weather" Height="600" Width="900" MinHeight="480" MinWidth="720">
 
-    <!-- A basic layout to prove the app works end to end. Step 9 replaces it with the finished views. -->
-    <Grid Margin="16">
+    <Window.Resources>
+        <!-- The units button shows "°F | °C" with the units in use emphasized. -->
+        <Style x:Key="ImperialUnitRun" TargetType="Run">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Units}" Value="{x:Static models:Units.Imperial}">
+                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="MetricUnitRun" TargetType="Run">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorTertiaryBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Units}" Value="{x:Static models:Units.Metric}">
+                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="{StaticResource WindowPadding}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="280" />
+            <ColumnDefinition Width="{Binding Source={StaticResource SearchPanelWidth}}" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- Search -->
-        <DockPanel DataContext="{Binding Search}" Margin="0,0,16,0">
-            <DockPanel DockPanel.Dock="Top">
-                <Button DockPanel.Dock="Right" Content="Search" Margin="8,0,0,0"
-                        Command="{Binding SearchCommand}" />
-                <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}">
-                    <TextBox.InputBindings>
-                        <KeyBinding Key="Enter" Command="{Binding SearchCommand}" />
-                    </TextBox.InputBindings>
-                </TextBox>
-            </DockPanel>
-            <TextBlock DockPanel.Dock="Top" Margin="0,8" TextWrapping="Wrap" Text="{Binding StatusMessage}" />
-            <ListBox ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}">
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock>
-                            <Run Text="{Binding Name, Mode=OneWay}" />
-                            <Run Text="{Binding Region, Mode=OneWay}" />
-                            <Run Text="{Binding Country, Mode=OneWay}" />
-                        </TextBlock>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-        </DockPanel>
-
-        <!-- Weather -->
-        <StackPanel Grid.Column="1">
-            <TextBlock FontSize="24" Text="{Binding LocationName}" />
-            <StackPanel Orientation="Horizontal" Margin="0,8">
-                <Button Content="Refresh" Command="{Binding RefreshCommand}" />
-                <Button Content="Retry" Margin="8,0,0,0" Command="{Binding RetryCommand}" />
-                <Button Content="Cancel" Margin="8,0,0,0" Command="{Binding CancelCommand}" />
-                <Button Margin="8,0,0,0" Command="{Binding ToggleUnitsCommand}"
-                        Content="{Binding Units}" ContentStringFormat="Units: {0}" />
-            </StackPanel>
-            <TextBlock Text="{Binding State, StringFormat=State: {0}}" />
-            <TextBlock TextWrapping="Wrap" Text="{Binding ErrorMessage}" />
-            <TextBlock Text="{Binding StatusMessage}" />
-            <TextBlock Text="{Binding LastUpdated, StringFormat=Updated {0:t}}" />
-
-            <StackPanel DataContext="{Binding CurrentConditions}" Margin="0,16">
-                <TextBlock FontSize="40" Text="{Binding Temperature}" />
-                <TextBlock Text="{Binding Description}" />
-                <TextBlock Text="{Binding FeelsLike, StringFormat=Feels like {0}}" />
-                <TextBlock Text="{Binding Humidity, StringFormat=Humidity {0}}" />
-                <TextBlock Text="{Binding WindSpeed, StringFormat=Wind {0}}" />
-            </StackPanel>
-
-            <ItemsControl ItemsSource="{Binding Forecast}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <StackPanel Orientation="Horizontal" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel Margin="0,0,16,0">
-                            <TextBlock FontWeight="SemiBold" Text="{Binding DayName}" />
-                            <TextBlock Text="{Binding High}" />
-                            <TextBlock Text="{Binding Low}" />
-                            <TextBlock Text="{Binding PrecipitationChance}" />
-                        </StackPanel>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+        <!-- Header -->
+        <TextBlock Grid.ColumnSpan="2" Text="Weather" Style="{StaticResource TitleText}" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Command="{Binding ToggleUnitsCommand}" AutomationProperties.Name="Switch units"
+                    ToolTip="Switch between °F and °C">
+                <TextBlock>
+                    <Run Text="°F" Style="{StaticResource ImperialUnitRun}" /> | <Run Text="°C" Style="{StaticResource MetricUnitRun}" />
+                </TextBlock>
+            </Button>
+            <Button Margin="8,0,0,0" Style="{StaticResource IconButton}" Content="&#xE72C;"
+                    AutomationProperties.Name="Refresh" Command="{Binding RefreshCommand}" />
         </StackPanel>
+
+        <!-- Body -->
+        <views:SearchView Grid.Row="1" Margin="0,16,16,0" DataContext="{Binding Search}" />
+        <views:WeatherView Grid.Row="1" Grid.Column="1" Margin="8,16,0,0" />
+
+        <!-- Footer -->
+        <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Margin="0,12,0,0" Style="{StaticResource SecondaryText}"
+                   Text="Weather data by Open-Meteo.com" />
+        <TextBlock Grid.Row="2" Grid.Column="1" Margin="0,12,0,0" HorizontalAlignment="Right"
+                   Style="{StaticResource SecondaryText}"
+                   Text="{Binding LastUpdated, StringFormat=Updated {0:t}}"
+                   Visibility="{Binding LastUpdated, Converter={StaticResource NullToVisibility}}" />
     </Grid>
 </Window>
