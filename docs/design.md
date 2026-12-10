@@ -350,7 +350,7 @@ There are no UI automation tests. The ViewModel tests cover the behavior, and UI
 
 ### 8.3 Repo extras
 
-Root `README.md` (screenshot, features, how to run, architecture summary linking to this doc, Open-Meteo credit), `.gitignore`, `.editorconfig`, `Directory.Build.props`, MIT `LICENSE`.
+Root `README.md` (build badge, screenshot, features, how to run, architecture summary linking to this doc, how the project was made, Open-Meteo credit, license), `.gitignore`, `.editorconfig`, `Directory.Build.props`, MIT `LICENSE`.
 
 ## 9. Development process
 
