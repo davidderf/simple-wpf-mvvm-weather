@@ -87,7 +87,7 @@ simple-wpf-mvvm-weather/
 │  │  ├─ Services/               IWeatherService, IGeocodingService, ISettingsService, WeatherServiceException
 │  │  ├─ OpenMeteo/              API clients, DTOs, mapping, WMO code mapper, AddOpenMeteoClients() DI extension
 │  │  ├─ Settings/               JsonSettingsService
-│  │  └─ ViewModels/             MainViewModel, SearchViewModel, CurrentConditionsViewModel, DayForecastViewModel
+│  │  └─ ViewModels/             MainViewModel, SearchViewModel, CurrentConditionsViewModel, DayForecastViewModel, ViewState, DisplayFormat
 │  └─ WeatherApp/               net10.0-windows (WPF executable)
 │     ├─ App.xaml(.cs)           Host setup, DI, startup/shutdown
 │     ├─ Views/                  MainWindow, SearchView, WeatherView
@@ -118,14 +118,16 @@ simple-wpf-mvvm-weather/
 
 | ViewModel                    | Responsibility                                                                                                                                                                                                   |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MainViewModel`              | Root of the window. Owns the selected location, units, `State`, `ErrorMessage` and last-updated time. Commands: `Refresh`, `Retry`, `Cancel`, `ToggleUnits`. Loads settings at startup and saves them on change. |
+| `MainViewModel`              | Root of the window. Owns `Search`, `SelectedLocation` and `LocationName` (for example "Seattle, Washington, United States", leaving out missing parts), `Units`, `State`, `ErrorMessage`, `StatusMessage` ("Request canceled"), `LastUpdated` (local time, from an injected `TimeProvider`), `CurrentConditions` and `Forecast`. Commands: `SelectLocation`, `Refresh`, `Retry` (only in Error), `Cancel` (only while loading), `ToggleUnits`. `InitializeAsync()` restores the settings at startup. |
 | `SearchViewModel`            | `SearchText`, `SearchCommand` (async, cancelable; disabled while the text is blank), `Results`, `SelectedResult`, `StatusMessage` ("No places found for "…"." or the service's error message; nothing after a cancel). Raises `LocationSelected` when a location is picked. |
-| `CurrentConditionsViewModel` | Formatted current weather for display, in the selected units.                                                                                                                                                    |
-| `DayForecastViewModel`       | One per forecast day: day name, high/low (in the selected units), rain %, condition.                                                                                                                             |
+| `CurrentConditionsViewModel` | Current weather as display text in the selected units: temperature ("54°F"), feels-like ("50°"), humidity ("81%"), wind ("9 mph"), description, condition and day/night.                                          |
+| `DayForecastViewModel`       | One per forecast day: day name ("Today" for the location's current date, otherwise "Thu"), high and low ("55°"), chance of rain ("80%", or nothing if missing) and condition.                                    |
+
+Numbers are rounded half away from zero (24.5 → 25), and a value that rounds to zero never shows as "-0" (`DisplayFormat`).
 
 **Unit toggle:** `MainViewModel` keeps the last `WeatherReport` (always metric). `ToggleUnits` rebuilds the display ViewModels from that report using `UnitConverter` and saves the settings. It makes no network request. If a load is in progress, the toggle does not cancel it; the new report is shown in the newly selected units when it arrives.
 
-`SearchViewModel` tells `MainViewModel` about a selection through a plain .NET event, which is simple and easy to read. The toolkit's `IMessenger` is unnecessary at this size.
+`SearchViewModel` tells `MainViewModel` about a selection through a plain .NET event, which is simple and easy to read. The toolkit's `IMessenger` is unnecessary at this size. The event handler runs `SelectLocationCommand`, so the load is a command that tests can await, rather than an `async void` handler.
 
 ### 4.5 View state
 
@@ -141,7 +143,7 @@ simple-wpf-mvvm-weather/
 ```
 
 - While `Loading`, the previous report (if any) stays visible but dimmed.
-- **Cancel** returns to the previous data, or to Empty if there is none. A short status note says "Request canceled".
+- **Cancel** returns to the previous data and its location, or to Empty with no location if there is none. A short status note says "Request canceled". A load replaced by a new selection or refresh is canceled quietly: no note and no change of state, even briefly.
 - **Retry** (the manual button in the Error state) is separate from the automatic retry policy (§5.5). It is only shown after automatic retries have failed.
 
 ### 4.6 Async and cancellation
@@ -263,7 +265,7 @@ These values are set in `OpenMeteoServiceCollectionExtensions.ConfigureResilienc
 - A missing, locked or unreadable file falls back to `AppSettings.Default`: no location, imperial units (the app is written for a US audience). Unreadable includes malformed JSON, the wrong shape, an unknown unit name, a unit given as a number, and a location with a missing name. Loading never throws.
 - Writes go to a temp file that then replaces the original, so a crash or failure mid-write cannot corrupt the settings. Any leftover temp file is deleted.
 - Saving is best effort: a disk error (for example, the file is locked) is not thrown and leaves the previous file as it was, because losing a setting must never break the app. Cancellation is still thrown as `OperationCanceledException`.
-- Settings are saved when a location is selected or the units change.
+- Settings are saved when a location's forecast loads successfully and when the units change. A canceled or failed load does not change the saved location, so the app reopens on the last location that worked.
 
 ## 7. UI
 
@@ -323,7 +325,7 @@ Implemented with a `ContentControl` and `DataTrigger`s on `State`, with no third
 
 | Area              | Approach                                                            | Key cases                                                                                                                                                                                                                     |
 | ----------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MainViewModel`   | NSubstitute fakes                                                   | Load → Loading → Loaded; failure → Error; Retry reloads; **Cancel** reverts to previous data or Empty; a new selection cancels the previous load; unit toggle updates the display and saves settings **without calling the service**; a toggle during a load doesn't cancel it; startup restores the saved location |
+| `MainViewModel`   | NSubstitute fakes                                                   | Load → Loading → Loaded with the last-updated time; previous data stays visible while loading; failure → Error; Retry and Refresh reload, each enabled only when it applies; **Cancel** reverts to previous data or Empty; a new selection cancels the previous load with no cancel note, even briefly; unit toggle updates the display and saves settings **without calling the service**; a toggle during a load doesn't cancel it; startup restores units and the saved location; only successful loads save the location; picking a search result loads it |
 | `SearchViewModel` | NSubstitute fakes                                                   | Blank text disables Search; typing re-evaluates it; results populate and replace earlier ones; no matches and failures show a message, cleared by the next search; **search cancel** works with no message; selection raises the event, clearing it doesn't |
 | API clients       | Fake `HttpMessageHandler` + saved JSON responses                    | Request URLs (no unit parameters; coordinates the same in every culture); forecast parsing and daily zip; geocoding with no `results`; errors wrapped in `WeatherServiceException`; caller cancellation not wrapped           |
 | **Retry policy**  | `AddOpenMeteoClients()` with a fake primary handler and zero delays | The configured policy values; each transient status (408, 429, 500, 502, 503, 504) and a network error is retried, then succeeds; 400 is not retried; gives up after 3 retries; attempt and total timeouts; canceling stops retrying |

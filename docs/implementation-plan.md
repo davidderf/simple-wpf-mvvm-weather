@@ -162,15 +162,17 @@ In each TDD step below, **Tests first** lists the behaviors to drive out in red 
 
 ### Step 7: MainViewModel and display ViewModels
 
-- **Tests first**, in this order, since each builds on the last (faked services and `TimeProvider`):
-  1. display ViewModels: a metric report shown in Metric and in Imperial units
-  2. Load → Loading → Loaded, with the last-updated time; failure → Error with a message; Retry reloads
-  3. Cancel reverts to the previous data, or to Empty if there was none; a new selection cancels the previous load
-  4. a unit toggle updates the display and saves settings **without calling the service**; a toggle during a load doesn't cancel it
-  5. startup restores the saved location and loads it; picking a location saves settings
+Done in two red → green cycles: the display ViewModels first, then `MainViewModel`.
+
+- **Tests first**, in this order, since each builds on the last (faked services, and a fixed `TimeProvider` in a set time zone):
+  1. display ViewModels: a metric report shown in Metric and in Imperial units; rounding half away from zero; no "-0"; "Today" and short day names; a missing chance of rain shows nothing
+  2. Load → Loading → Loaded, with the last-updated time in local time; the location name leaves out missing parts; previous data stays visible while loading; failure → Error with a message; Retry and Refresh reload, each enabled only when it applies
+  3. Cancel reverts to the previous data and location, or to Empty if there was none; a new selection cancels the previous load without showing a cancel note or the empty panel, even briefly
+  4. a unit toggle updates the display and saves settings **without calling the service**, also with nothing loaded; a toggle during a load doesn't cancel it
+  5. startup restores the units and the saved location and loads it; only a successful load saves the location; picking a search result loads it
 - **Implement:**
-  - `CurrentConditionsViewModel` and `DayForecastViewModel`, built from the metric report in the selected units
-  - `MainViewModel` (§4.4–§4.6): the `State` machine and `ErrorMessage`; `Refresh`, `Retry`, `Cancel` and `ToggleUnits`; a `CancellationTokenSource` per load; the last report kept for unit toggles; `InitializeAsync()`; settings saves; last-updated time from `TimeProvider` (P5)
+  - `CurrentConditionsViewModel` and `DayForecastViewModel`, built from the metric report in the selected units, with shared formatting in `DisplayFormat`
+  - `MainViewModel` (§4.4–§4.6): the `ViewState` machine, `ErrorMessage` and `StatusMessage`; `SelectLocation`, `Refresh`, `Retry`, `Cancel` and `ToggleUnits`; a `CancellationTokenSource` per load; the last report kept for unit toggles; `InitializeAsync()`; settings saves; last-updated time from `TimeProvider` (P5)
 
 **Check:** red and green runs reported; all tests pass. This completes all of Core.
 **Commit:** `Add MainViewModel with load, cancel and unit toggle`
