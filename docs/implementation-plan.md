@@ -180,7 +180,7 @@ Done in two red → green cycles: the display ViewModels first, then `MainViewMo
 ### Step 8: WPF host and dependency injection
 
 - `App.xaml`: no `StartupUri`, `ThemeMode="System"` (Fluent, D8).
-- `App.xaml.cs` (§4.8): builds the Generic Host, calls `AddOpenMeteoClients()`, registers settings, ViewModels and `MainWindow`, shows the window with its DataContext, calls `InitializeAsync()`, and disposes the host on exit.
+- `App.xaml.cs` (§4.8): builds the Generic Host, calls `AddOpenMeteoClients()`, registers settings, `TimeProvider.System`, ViewModels and `MainWindow`, shows the window with its DataContext, calls `InitializeAsync()`, and disposes the host on exit.
 - `MainWindow`: a basic layout bound to `MainViewModel` (state text, search box, unit toggle), enough to prove the app works from end to end. The finished views come in step 9.
 
 **Check:** the app starts, follows the Windows light/dark setting, finds a city, loads its weather, and reopens it on the next launch.

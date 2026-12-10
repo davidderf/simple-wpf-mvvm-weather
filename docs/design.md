@@ -183,12 +183,13 @@ Cancellation through the caller's token is **not** wrapped. It stays an `Operati
 
 1. Builds a Generic Host and registers:
    - `services.AddOpenMeteoClients()`: typed clients plus the resilience handler, defined in Core so the tests can reuse it
-   - `ISettingsService` → `JsonSettingsService` (singleton)
+   - `ISettingsService` → `JsonSettingsService` at `JsonSettingsService.DefaultFilePath` (singleton)
+   - `TimeProvider.System`, for the last-updated time
    - ViewModels and `MainWindow` (singletons)
-2. Shows `MainWindow` with `DataContext = MainViewModel`.
+2. Shows `MainWindow` with `DataContext = MainViewModel`, set in `App` so the window's code-behind stays at `InitializeComponent()`.
 3. Calls `MainViewModel.InitializeAsync()`, which restores settings and loads the saved location if there is one.
 
-`OnExit` stops and disposes the host.
+`OnExit` stops the host (waiting at most 5 seconds) and disposes it.
 
 ## 5. Weather API (Open-Meteo)
 
