@@ -154,8 +154,8 @@ In each TDD step below, **Tests first** lists the behaviors to drive out in red 
 
 ### Step 6: SearchViewModel
 
-- **Tests first** (with a faked `IGeocodingService`): empty text disables Search; results populate; cancel stops the search and leaves no error; selecting a result raises `LocationSelected`; a service failure shows a message.
-- **Implement:** `SearchViewModel` (§4.4, §4.6): `SearchText`, `SearchCommand` (async, with the generated `SearchCancelCommand`), `Results`, `SelectedResult` and the `LocationSelected` event.
+- **Tests first** (with a faked `IGeocodingService`): blank text disables Search, and typing re-evaluates it; results populate and replace earlier ones; no matches → "No places found" message; a service failure shows its message, cleared by the next search; cancel stops the search and leaves no message; selecting a result raises `LocationSelected`, and clearing the selection doesn't.
+- **Implement:** `SearchViewModel` (§4.4, §4.6): `SearchText`, `SearchCommand` (async, with the generated `SearchCancelCommand`), `Results`, `SelectedResult`, `StatusMessage` and the `LocationSelected` event. Core gets its CommunityToolkit.Mvvm reference and the tests their NSubstitute reference in this step.
 
 **Check:** red and green runs reported; all tests pass.
 **Commit:** `Add SearchViewModel`
