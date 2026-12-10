@@ -66,6 +66,8 @@
                     <!-- The template fills the whole item, so a click anywhere on it picks it. -->
                     <Setter Property="Padding" Value="0" />
                     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                    <!-- The Fluent scrollbar is drawn over the items, so leave room for it on the right. -->
+                    <Setter Property="Margin" Value="{StaticResource ListItemScrollBarGap}" />
                 </Style>
             </ListBox.ItemContainerStyle>
             <ListBox.ItemTemplate>
