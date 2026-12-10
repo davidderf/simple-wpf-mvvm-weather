@@ -346,7 +346,7 @@ There are no UI automation tests. The ViewModel tests cover the behavior, and UI
 
 ### 8.2 CI
 
-`.github/workflows/build.yml` runs on pushes and pull requests to `main`, on `windows-latest`: setup .NET 10 → restore → build (Release) → test. The README shows a build badge.
+`.github/workflows/build.yml` runs on pushes and pull requests to `main`, on `windows-latest`: set up .NET from `global.json` (the newest 10.0 SDK, as `rollForward: latestFeature` allows) → restore → build (Release) → test. It has read-only access to the repository. The README shows a build badge.
 
 ### 8.3 Repo extras
 
