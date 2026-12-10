@@ -258,9 +258,11 @@ These values are set in `OpenMeteoServiceCollectionExtensions.ConfigureResilienc
 
 ## 6. Settings persistence
 
-- `JsonSettingsService` reads and writes `AppSettings` at `%LocalAppData%\WeatherApp\settings.json`. The path is injectable for tests.
-- A missing or corrupt file falls back to defaults: no location, metric units. A corrupt file never crashes the app.
-- Writes go to a temp file that then replaces the original, so a crash mid-write cannot corrupt the settings.
+- `JsonSettingsService` reads and writes `AppSettings` at `%LocalAppData%\WeatherApp\settings.json` (`JsonSettingsService.DefaultFilePath`). The path is passed to the constructor, so tests use a temp folder.
+- The file is indented JSON with units written as text (`"units": "Imperial"`), so it is easy to read.
+- A missing, locked or unreadable file falls back to `AppSettings.Default`: no location, imperial units (the app is written for a US audience). Unreadable includes malformed JSON, the wrong shape, an unknown unit name, a unit given as a number, and a location with a missing name. Loading never throws.
+- Writes go to a temp file that then replaces the original, so a crash or failure mid-write cannot corrupt the settings. Any leftover temp file is deleted.
+- Saving is best effort: a disk error (for example, the file is locked) is not thrown and leaves the previous file as it was, because losing a setting must never break the app. Cancellation is still thrown as `OperationCanceledException`.
 - Settings are saved when a location is selected or the units change.
 
 ## 7. UI
@@ -272,13 +274,14 @@ These values are set in `OpenMeteoServiceCollectionExtensions.ConfigureResilienc
 │  Weather                                         [°C | °F]  [⟳]    │
 ├─────────────────────┬───────────────────────────────────────────────┤
 │ [ Search city… ][🔍] │  Seattle, Washington, United States         │
-│                     │     ☁  12°C        Feels like 10°            │
-│  Seattle            │        Overcast    Humidity 81%  Wind 14 km/h │
+│                     │     ☁  54°F        Feels like 50°            │
+│  Seattle            │        Overcast    Humidity 81%  Wind 9 mph   │
 │  Washington, US     │                                               │
 │ ──────────────────  │  ┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐┌────┐   │
 │  Seattle            │  │Tdy ││Thu ││Fri ││Sat ││Sun ││Mon ││Tue │   │
 │  Pennsylvania, US   │  │ 🌧 ││ ☁  ││ ☀ ││    ││    ││    ││    │   │
-│                     │  │13/8││11/7││14/6││    ││    ││    ││    │   │
+│                     │  │55° ││52° ││57° ││    ││    ││    ││    │   │
+│                     │  │46° ││45° ││43° ││    ││    ││    ││    │   │
 │                     │  │80% ││40% ││ 5% ││    ││    ││    ││    │   │
 │                     │  └────┘└────┘└────┘└────┘└────┘└────┘└────┘   │
 ├─────────────────────┴───────────────────────────────────────────────┤
@@ -326,7 +329,7 @@ Implemented with a `ContentControl` and `DataTrigger`s on `State`, with no third
 | **Retry policy**  | `AddOpenMeteoClients()` with a fake primary handler and zero delays | The configured policy values; each transient status (408, 429, 500, 502, 503, 504) and a network error is retried, then succeeds; 400 is not retried; gives up after 3 retries; attempt and total timeouts; canceling stops retrying |
 | WMO mapping       | Plain tests                                                         | Every code group; unknown code → `Unknown`                                                                                                                                                                                    |
 | Unit conversion   | Plain tests                                                         | 0 °C → 32 °F, 100 °C → 212 °F, −40 → −40; km/h → mph; Metric returns the value unchanged                                                                                                                                      |
-| Settings          | Temp directory                                                      | Round-trip; missing file → defaults; corrupt file → defaults                                                                                                                                                                  |
+| Settings          | Temp directory                                                      | Default path; round-trip with and without a location; readable JSON; missing or unreadable file → defaults; a locked file isn't overwritten and doesn't throw; a write failing part-way keeps the previous file; cancel throws |
 
 The JSON fixtures are real Open-Meteo responses, captured once and saved in the test project.
 

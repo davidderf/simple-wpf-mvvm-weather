@@ -146,7 +146,7 @@ In each TDD step below, **Tests first** lists the behaviors to drive out in red 
 
 ### Step 5: Settings persistence
 
-- **Tests first** (in a temp directory): save then load round-trips; missing file → defaults; corrupt file → defaults; a failed write leaves the existing file intact.
+- **Tests first** (in a temp directory): the default path is in `%LocalAppData%`; save then load round-trips, with and without a location; the file is readable JSON with units as text; missing file → defaults; each kind of unreadable file → defaults; a locked file is left intact and the save doesn't throw; a write that fails part-way leaves the previous file intact and no temp file; a canceled save throws and leaves the previous file intact.
 - **Implement:** the `AppSettings` model (§5.3), `ISettingsService` and `JsonSettingsService` (§6), with an injectable path and an atomic write through a temp file.
 
 **Check:** red and green runs reported; all tests pass.
