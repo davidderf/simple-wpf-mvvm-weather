@@ -1,6 +1,6 @@
-# simple-wpf-mvvm-weather
+# simple-wpf-mvvm-weather-ai-assisted
 
-[![Build](https://github.com/davidderf/simple-wpf-mvvm-weather/actions/workflows/build.yml/badge.svg)](https://github.com/davidderf/simple-wpf-mvvm-weather/actions/workflows/build.yml)
+[![Build](https://github.com/davidderf/simple-wpf-mvvm-weather-ai-assisted/actions/workflows/build.yml/badge.svg)](https://github.com/davidderf/simple-wpf-mvvm-weather-ai-assisted/actions/workflows/build.yml)
 
 A small WPF desktop app that shows current conditions and a 7-day forecast for any city. It's a sample of clean WPF and MVVM on .NET 10, small enough to read in about 15 minutes.
 
@@ -22,8 +22,8 @@ A small WPF desktop app that shows current conditions and a 7-day forecast for a
 You need Windows (built and tested on Windows 11) and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). No API key or sign-up is needed.
 
 ```
-git clone https://github.com/davidderf/simple-wpf-mvvm-weather.git
-cd simple-wpf-mvvm-weather
+git clone https://github.com/davidderf/simple-wpf-mvvm-weather-ai-assisted.git
+cd simple-wpf-mvvm-weather-ai-assisted
 dotnet run --project src/WeatherApp
 ```
 

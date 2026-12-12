@@ -1,4 +1,4 @@
-# simple-wpf-mvvm-weather: Implementation Plan
+# simple-wpf-mvvm-weather-ai-assisted: Implementation Plan
 
 **Status:** Approved.
 **Based on:** [design.md](design.md) (approved). Section references like §4.6 point there.
@@ -230,7 +230,7 @@ Added during the step 9 review. Picking a result whenever the list selection cha
 
 The GitHub CLI isn't installed, so this step is yours:
 
-1. Create an empty public repository `simple-wpf-mvvm-weather` on GitHub (no README, license or .gitignore).
+1. Create an empty public repository `simple-wpf-mvvm-weather-ai-assisted` on GitHub (no README, license or .gitignore).
 2. Give Claude the URL. Claude adds it as `origin` and pushes `main`, after you confirm the push.
 3. Check that the Actions run passes and the badge shows green. If CI fails, fixing it is one more reviewed commit.
 

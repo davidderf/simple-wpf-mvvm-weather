@@ -1,8 +1,8 @@
-# simple-wpf-mvvm-weather: Design
+# simple-wpf-mvvm-weather-ai-assisted: Design
 
 **Status:** Approved. Implementation follows [implementation-plan.md](implementation-plan.md).
 
-A small WPF desktop app that shows current conditions and a 7-day forecast for any city. It exists to demonstrate clean WPF + MVVM on modern .NET and will be published on GitHub as `simple-wpf-mvvm-weather`.
+A small WPF desktop app that shows current conditions and a 7-day forecast for any city. It exists to demonstrate clean WPF + MVVM on modern .NET and will be published on GitHub as `simple-wpf-mvvm-weather-ai-assisted`.
 
 ---
 
@@ -76,7 +76,7 @@ Maps, radar, alerts, localization, installer/MSIX packaging, and any server-side
 ### 4.2 Solution layout
 
 ```
-simple-wpf-mvvm-weather/
+simple-wpf-mvvm-weather-ai-assisted/
 ├─ WeatherApp.slnx
 ├─ Directory.Build.props        Nullable, ImplicitUsings, TreatWarningsAsErrors, LangVersion
 ├─ Directory.Packages.props     Central NuGet package versions
